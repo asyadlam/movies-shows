@@ -7,9 +7,9 @@
  * `posterSource` records where each one came from.
  *
  * TV posters: TVMaze API (api.tvmaze.com), image hosted on static.tvmaze.com.
- * Movie posters: Wikimedia-hosted theatrical posters (upload.wikimedia.org),
- * used because the iTunes Search API could not be reached while building
- * Milestone 1. Milestone 2 is expected to switch movies to iTunes artwork.
+ * Movie posters: Wikimedia-hosted theatrical posters (upload.wikimedia.org).
+ * `npm run upgrade-demo-posters` (needs a TMDB key) replaces them with TMDB
+ * w500 posters and links each demo movie to its TMDB id.
  */
 import type { Season, Title } from "./types";
 

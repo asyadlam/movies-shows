@@ -77,7 +77,9 @@ export function sortTitles(titles: Title[], sort: SortKey): Title[] {
         (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.title.localeCompare(b.title, "en"),
       );
     case "year":
-      return list.sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, "en"));
+      return list.sort(
+        (a, b) => (b.year ?? -1) - (a.year ?? -1) || a.title.localeCompare(b.title, "en"),
+      );
     default:
       return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }

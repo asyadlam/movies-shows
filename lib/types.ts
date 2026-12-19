@@ -14,11 +14,11 @@ export type Verdict = "favorite" | "liked" | "didnt-like";
 
 /**
  * Where a title's metadata came from.
+ * - "tmdb":   movie metadata from The Movie Database (externalId = TMDB movie id)
  * - "tvmaze": TV metadata from api.tvmaze.com (externalId = TVMaze show id)
- * - "itunes": movie metadata from the iTunes Search API (Milestone 2)
- * - "manual": entered by hand / demo data with no external id yet
+ * - "manual": entered by hand / demo data with no external id
  */
-export type ExternalSource = "tvmaze" | "itunes" | "manual";
+export type ExternalSource = "tmdb" | "tvmaze" | "manual";
 
 export interface Title {
   id: string;
@@ -26,7 +26,8 @@ export interface Title {
   externalId: string | null;
   title: string;
   kind: TitleKind;
-  year: number;
+  /** Release / premiere year; null when unknown (never guessed). */
+  year: number | null;
   posterUrl: string | null;
   /** Human-readable credit for where the poster image came from. */
   posterSource: string | null;

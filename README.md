@@ -2,85 +2,148 @@
 
 A personal website for tracking the movies and TV shows I've watched and want to watch: verdicts, star ratings, notes, and per-season progress for TV.
 
-> **Current status: Milestone 1 — demo only.** The site shows a "Demo library" filled with clearly labeled sample data so the design can be judged before real data and accounts exist. There is no sign-in, no database, and no live search yet.
+> **Current status: Milestone 2 built — live movie search pending a TMDB key.**
+> Title search across two APIs (TMDB for movies, TVMaze for TV) is built and unit-tested against recorded fixtures. Movie search needs a TMDB key in `.env.local` locally and in Vercel; until it's added, search shows TV results and says "Movie search isn't configured yet". The live test happens on the deployed site after the key is added. Until that test passes, the API work should not be listed as a resume claim.
+>
+> The shelf still starts from clearly labeled **demo data**. Titles added through search live **in memory for the session only** and disappear on reload — there is no sign-in or saving yet (Milestone 3).
 
 ## Stack
 
-- [Next.js](https://nextjs.org) (App Router) + TypeScript
+- [Next.js](https://nextjs.org) 16 (App Router, Cache Components) + TypeScript
 - Tailwind CSS v4
 - `next/image` for posters, with an allow-list of poster hosts
+- [TMDB](https://www.themoviedb.org/) (movies) and [TVMaze](https://www.tvmaze.com/) (TV) APIs
+- Vitest for unit tests
 - npm
 
-## What's in Milestone 1
+## Features
 
+**Milestone 1 — demo shelf**
 - Header with a **Demo library** badge and a banner explaining the data is sample-only
 - Stats strip: Titles, Movies watched, TV shows, Favorites, Seasons completed, Want to watch
-- Tabs: All / Movies / TV Shows / Want to Watch (titles flagged **Next up** float to the top of Want to Watch)
-- Genre chips derived from the data, a library search (title, notes, genres; accent-insensitive), and sort (Recently added, Title A–Z, Highest rated, Year)
-- Responsive poster grid: 2 columns on phones, 3 on tablets, 4 on desktop
-- Detail view: a modal on desktop, a bottom sheet on phones (closes on Escape or backdrop tap), with per-season progress for TV
-- A poster component with a designed gradient fallback, so a failed image never shows as broken
+- Tabs: All / Movies / TV Shows / Want to Watch (titles flagged **Next up** float to the top of Want to Watch). On phones the four tabs sit in a 2×2 grid, so none are cut off.
+- Genre chips derived from the data, library search (title, notes, genres; accent-insensitive), and sort (Recently added, Title A–Z, Highest rated, Year)
+- Responsive poster grid (2 / 3 / 4 columns) and a detail view (modal on desktop, bottom sheet on phones) with per-season progress for TV
+- Poster component with a designed gradient fallback, so a missing or failed image never shows as broken
+
+**Milestone 2 — real title search**
+- **Add a title** opens a search panel (same modal / bottom-sheet pattern). Typing is debounced (~300 ms, minimum 2 characters) with loading, empty, partial-results and error states. A small note appears whenever a source returned zero results, failed, or isn't configured, so a dead upstream never looks like "no matches".
+- Results show poster, title, year, a prominent Movie / TV series label, genres and source, with **All / Movies / TV** filter chips above them. Anything already in the library (same source + id) shows **In your library** and can't be added twice.
+- Picking a result opens an add form pre-filled from it: status, verdict, star rating, genres (preset chips + custom genres), date watched, notes, and a Next up toggle for Want to Watch. TV results load their seasons from TVMaze so you can see what will be tracked.
+- **Add manually** opens the same form blank (title, kind, year…), with no poster.
+- Saved titles appear immediately in the grid, tabs, stats, filters and detail view — for this session only (see Privacy).
 
 ## Architecture
 
 ```
 app/
-  layout.tsx        Root layout (metadata, theme)
-  page.tsx          Homepage: header, demo banner, stats, library (prerendered)
-  globals.css       Tailwind + soft purple palette tokens
-  icon.svg          Favicon
+  page.tsx                          Homepage (prerendered): renders TrackerApp with demo data
+  layout.tsx, globals.css, icon.svg Theme, palette tokens, favicon
+  api/search/route.ts               GET /api/search?q=… (server only)
+  api/shows/[id]/seasons/route.ts   GET /api/shows/<tvmazeId>/seasons (server only)
 components/
-  Library.tsx       Tabs, search, sort, genre chips, grid (client component)
-  TitleCard.tsx     Poster card
-  DetailModal.tsx   Detail modal / bottom sheet with season list
-  Poster.tsx        next/image wrapper with gradient placeholder fallback
-  StatsStrip.tsx    Stats summary
-  badges.tsx        Verdict, kind, status, stars, genre chip, Next up pin, Demo badge
+  TrackerApp.tsx     Session library state, header + "Add a title", stats, library
+  Library.tsx        Tabs, search, sort, genre chips, grid
+  TitleCard.tsx, DetailModal.tsx, Poster.tsx, StatsStrip.tsx, badges.tsx
+  Sheet.tsx          Shared modal / bottom sheet (Escape, backdrop tap, focus return)
+  AddTitleModal.tsx  Search panel and result list
+  AddTitleForm.tsx   Add form (pre-filled or manual), seasons preview
+  useTitleSearch.ts  Debounced client call to /api/search
+  useShowSeasons.ts  Client call to /api/shows/<id>/seasons
 lib/
-  types.ts          Title and Season types, mirroring the planned database schema
-  demo-data.ts      The 11 demo titles and their seasons (sample data)
-  library.ts        Pure helpers: stats, filtering, searching, sorting, progress lines
+  types.ts           Title and Season types (mirror the planned database schema)
+  demo-data.ts       The 11 demo titles and their seasons (sample data)
+  library.ts         Pure helpers: stats, filtering, searching, sorting, progress lines
+  search.ts          Pure search normalization: TMDB + TVMaze mapping, genres, dedupe, ranking,
+                     per-source outcomes, seasons
+  upstream.ts        Server-side upstream calls (timeouts + caching)
+  tmdb-auth.ts       Server-only TMDB credentials (v4 Bearer token or v3 api_key)
+scripts/
+  upgrade-demo-posters.mjs  One-off: swap demo movie posters to TMDB (needs a key)
+  add-title.ts       Pure helpers that turn a result + form choices into a Title and Seasons
+tests/               Vitest unit tests + recorded fixtures
 ```
 
-**Demo mode now.** All data comes from `lib/demo-data.ts`. The page is static and prerenders at build time.
+### Two-source search normalization
 
-**Milestone 2** adds live search: movies from the iTunes Search API and TV from the TVMaze API, normalized into the same `Title` / `Season` shape.
+Two APIs with different response shapes are normalized into one `SearchResult`
+(`externalSource`, `externalId`, `title`, `kind`, `year`, `posterUrl`, `genres`, `summary`).
+All of this logic is pure and lives in `lib/search.ts`, so it is tested without the network.
 
-**Milestone 3** adds Supabase: sign-in, plus `titles` and `seasons` tables protected by row-level security so each library is visible only to its owner.
+| | Movies — TMDB | TV — TVMaze |
+|---|---|---|
+| Endpoint | `https://api.themoviedb.org/3/search/movie?query=<q>&include_adult=false&language=en-US&page=1` | `https://api.tvmaze.com/search/shows?q=<q>` |
+| `externalSource` / `externalId` | `"tmdb"` / `id` | `"tvmaze"` / `show.id` |
+| `title` | `title` | `show.name` |
+| `year` | first 4 digits of `release_date` (else `null`) | first 4 digits of `show.premiered` (else `null`) |
+| `genres` | `genre_ids` resolved to names (see below) | `show.genres` |
+| `summary` | `overview` | `show.summary` with HTML stripped and entities decoded |
+| `posterUrl` | `https://image.tmdb.org/t/p/w500<poster_path>` (null if no `poster_path`) | `show.image.original`, else `medium`, else `null` |
+
+**Why TMDB, not iTunes.** Movies originally came from the iTunes Search API. In December 2026 Apple's movie index behind `media=movie` started returning `resultCount: 0` for every search (verified live) — the endpoint answered successfully, just with nothing in it. Because both sources sit behind the same `SearchResult` adapter, replacing iTunes with TMDB meant writing one new mapper and one new upstream call; the merge, dedupe, ranking, cross-kind rules and add flow were unchanged. The incident is also why the API now reports each source's outcome separately (below).
+
+- **TMDB genres:** search results only carry `genre_ids`. Names come from `/3/genre/movie/list` (cached about a day), layered over a built-in map of TMDB's standard ids, so a genre-list failure never breaks search. Names that differ from our preset chips are mapped (`Science Fiction` → `Sci-Fi`); others (e.g. `Family`, `Western`) come through as custom genres. Unknown ids are dropped.
+- **TMDB credentials (server only):** `TMDB_READ_ACCESS_TOKEN` (v4, sent as a Bearer header) is preferred; otherwise `TMDB_API_KEY` (v3, sent as `api_key`). They are read only inside server code, never sent to the browser, and never part of a cache key. See `.env.example`.
+- **Kind comes from the source, always.** Everything from TMDB's movie search is a movie; everything from TVMaze is TV — including TV movies and film adaptations listed there. A record's title, type, genre or year never changes its kind, and the add flow files an API result under its source's kind. Example: *Dirty Dancing* is a 1987 movie (TMDB) and a 1988 TV series (TVMaze); a search returns both, each correctly labeled.
+- **Dedupe never hides a real version.** The same `externalSource` + `externalId` collapses to one. Records of different kinds are never merged (even with the same title and year), and distinct ids from the same source are never merged (TVMaze's US and UK *The Real Dirty Dancing*, both 2022, both appear). A "keep the richer record" rule exists for the same title + year + kind from two different sources; with today's two sources it can't fire, and it's kept for any future source.
+- **Ranking:** results from the two sources are interleaved (each keeps its own order), then stably sorted: exact title match first (case- and accent-insensitive), then starts-with matches, then the rest. When an exact title exists as both a movie and a TV series, both sit together at the top. Capped at 12. Results with no title are dropped; a missing poster is fine; a missing year stays `null`.
+- **In the UI:** every result shows a prominent **Movie** or **TV series** label and its year, and rows whose title also appears as the other kind say so. **All / Movies / TV** chips above the results (with counts) filter the list without reordering it.
+- **Per-source outcomes:** every response includes `sources`, e.g. `{"tmdb": {"status": "ok", "count": 0}, "tvmaze": {"status": "ok", "count": 3}}`. Each source is `ok` (with a count, possibly 0), `failed`, or `not-configured`, and the search panel shows a short note for anything other than "ok with results".
+- **Partial failure:** both upstreams are called in parallel with a 5-second timeout each. If one fails or isn't configured, the response has the other's results plus `"partial": true` and `"failedSources": ["tmdb"]` (or `"tvmaze"`). If neither can be searched, the route returns HTTP 502 with a readable `error` and the per-source reasons. A missing or 1-character `q` returns HTTP 400.
+- **Caching:** upstream responses are cached on the server (`'use cache'` + `cacheLife`, the Cache Components equivalent of fetch `revalidate`): searches and seasons for about an hour, the TMDB genre list for about a day. Failures are not cached.
+- **Seasons:** `/api/shows/<id>/seasons` reads `https://api.tvmaze.com/shows/<id>?embed[]=seasons&embed[]=episodes`. Each season becomes `{ seasonNumber, episodesTotal, episodesWatched: 0, watched: false, verdict: null, note: "" }`. `episodesTotal` is TVMaze's `episodeOrder`, else the count of listed episodes, else `null` (unannounced). A show with no seasons returns `{ "seasons": [] }`.
 
 ### Posters
 
-TV posters come from the TVMaze API (`static.tvmaze.com`). Movie posters are Wikimedia-hosted theatrical posters (`upload.wikimedia.org`), because the iTunes API wasn't reachable while Milestone 1 was being built. Every title records its poster's origin in `posterSource`, and the detail view shows it. Allowed image hosts are listed in `next.config.ts`.
+TV posters come from TVMaze (`static.tvmaze.com`); movie posters from TMDB (`image.tmdb.org`, w500), credited as "Poster: TMDB". The six demo movies still use Wikimedia-hosted theatrical posters (`upload.wikimedia.org`) until `npm run upgrade-demo-posters` is run with a key: it finds each demo movie on TMDB (title + year), checks that the w500 poster URL really returns an image, then rewrites `lib/demo-data.ts` with the TMDB poster, `posterSource: "TMDB"` and the movie's TMDB id (so search shows those demo movies as "In your library"). `--dry-run` checks without writing. Without a key it stops before making any request. Allowed image hosts are in `next.config.ts`.
+
+### Attribution
+
+The footer says "This product uses the TMDB API but is not endorsed or certified by TMDB." with links to TMDB and TVMaze, as TMDB's terms require.
 
 ## Run locally
 
-Requires Node.js 20.9 or newer.
+Requires Node.js 22.12 or newer (Vitest 5's minimum; the app itself runs on Node 20.9+).
 
 ```bash
+cp .env.example .env.local   # then uncomment ONE TMDB line and paste your token or key
 npm install
-npm run dev        # development server at http://localhost:3000
+npm run dev                  # http://localhost:3000 (reloads on save)
 ```
 
-Production build:
+Production build and checks:
 
 ```bash
+npm test           # unit tests (Vitest, runs once)
 npm run build
-npm start          # serves the production build at http://localhost:3000
+npm start          # serves the build at http://localhost:3000 — re-run `npm run build` after every code change
 npm run lint
 ```
 
-No environment variables are needed for Milestone 1. `.env.example` lists the names that later milestones will use.
+Without a TMDB key everything still runs: TV search works and movie search reports "not configured". On Vercel, add `TMDB_READ_ACCESS_TOKEN` (or `TMDB_API_KEY`) under Project → Settings → Environment Variables, then redeploy.
+
+## Tests
+
+`npm test` runs the Vitest suites in `tests/`:
+
+- `search.test.ts` — TMDB mapping (w500 poster URLs, `poster_path: null`, missing `release_date`, adult and untitled results dropped), genre id → name resolution (`Science Fiction` → `Sci-Fi`, unmapped names kept, the built-in fallback when the genre list is unavailable), TVMaze mapping, dedupe (never across kinds, never distinct same-source ids), ranking and the 12-result cap, the **Dirty Dancing case** (1987 TMDB movie + 1988 TVMaze series both survive with kinds unchanged, rank together at the top, filter by kind), per-source outcomes (ok-with-zero vs failed vs not-configured), partial failure, query validation and seasons pre-fill.
+- `api-routes.test.ts` — the two route handlers with the network layer mocked: 400 for short queries, no-key behaviour (TMDB never called, `partial: true`, `tmdb: not-configured`), TMDB timeout, a zero-result source reported as ok/0, 502 when both fail, Inception 2010 ranked first, and the seasons route's empty / 400 / 404 / 502 paths.
+- `tmdb-auth.test.ts` — credential selection (v4 Bearer preferred, v3 `api_key` fallback, blank = not configured).
+- `add-title.test.ts` — the "In your library" check, building Titles + Seasons, "Poster: TMDB" credits, and filing API results by their source's kind.
+
+Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19, trimmed) and **hand-built TMDB responses** in TMDB's documented shape — see `tests/fixtures/README.md`.
 
 ## Roadmap
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| 1 | Demo shelf: full layout with labeled sample data | ✅ Built |
-| 2 | Live search: iTunes (movies) + TVMaze (TV), normalized into `Title` / `Season` | Planned |
+| 1 | Demo shelf: full layout with labeled sample data | ✅ Built and deployed |
+| 2 | Live search: TMDB (movies) + TVMaze (TV), normalized into one result type; add flow | ✅ Built, unit-tested — ⏳ live test on the deployed site pending (needs TMDB key) |
 | 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security | Planned |
 
 ## Privacy
 
-- The current site holds **only sample demo data**. The ratings, notes and dates are invented and describe no real person's viewing.
+- The starting shelf is **sample demo data**. Its ratings, notes and dates are invented and describe no real person's viewing.
+- Titles added in Milestone 2 stay in memory for the current browser session only. Nothing is written to localStorage, cookies or any other browser storage, and nothing is sent anywhere except the search queries to this site's own `/api` routes (which forward them to TMDB and TVMaze).
 - My real library will sit behind sign-in (Milestone 3), with row-level security so nobody else can read it.
-- No secrets are committed. `.env*` files are git-ignored except the placeholder `.env.example`.
+- No secrets are committed. `.env*` files are git-ignored except the placeholder `.env.example`. The TMDB key is read only on the server and never reaches the browser.

@@ -31,7 +31,7 @@ export function TitleCard({ title, seasons, onOpen }: TitleCardProps) {
       <div className="flex flex-1 flex-col gap-1.5 px-1.5 pb-1 pt-3">
         <div className="flex items-center gap-2">
           <KindLabel kind={title.kind} />
-          <span className="text-xs text-mauve">· {title.year}</span>
+          {title.year != null && <span className="text-xs text-mauve">· {title.year}</span>}
         </div>
         <h3 className="text-sm font-semibold leading-snug text-ink sm:text-base">{title.title}</h3>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

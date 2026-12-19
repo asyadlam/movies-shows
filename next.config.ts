@@ -8,10 +8,10 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       // TV posters from the TVMaze API
       { protocol: "https", hostname: "static.tvmaze.com", pathname: "/uploads/images/**" },
-      // Movie posters (Wikimedia-hosted theatrical posters)
+      // Demo movie posters (Wikimedia-hosted theatrical posters) until upgraded to TMDB
       { protocol: "https", hostname: "upload.wikimedia.org", pathname: "/wikipedia/**" },
-      // iTunes artwork, planned for movie search in Milestone 2
-      { protocol: "https", hostname: "*.mzstatic.com", pathname: "/**" },
+      // Movie posters from TMDB (w500 size)
+      { protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" },
     ],
   },
   turbopack: {

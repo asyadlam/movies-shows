@@ -47,7 +47,7 @@ export function Library({ titles, seasons }: LibraryProps) {
       <div
         role="tablist"
         aria-label="Library sections"
-        className="flex gap-1 overflow-x-auto rounded-full bg-surface p-1"
+        className="grid grid-cols-2 gap-1 rounded-3xl bg-surface p-1 sm:flex sm:rounded-full"
       >
         {TABS.map((t) => {
           const selected = t === tab;
@@ -58,7 +58,7 @@ export function Library({ titles, seasons }: LibraryProps) {
               role="tab"
               aria-selected={selected}
               onClick={() => setTab(t)}
-              className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-lavender ${
+              className={`rounded-full px-3 py-2 text-sm font-medium transition sm:shrink-0 sm:px-4 focus-visible:outline-2 focus-visible:outline-lavender ${
                 selected ? "bg-lavender text-plum" : "text-mauve hover:text-ink"
               }`}
             >
