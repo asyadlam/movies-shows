@@ -2,10 +2,10 @@
 
 A personal website for tracking the movies and TV shows I've watched and want to watch: verdicts, star ratings, notes, and per-season progress for TV.
 
-> **Current status: Milestone 2 built — live movie search pending a TMDB key.**
-> Title search across two APIs (TMDB for movies, TVMaze for TV) is built and unit-tested against recorded fixtures. Movie search needs a TMDB key in `.env.local` locally and in Vercel; until it's added, search shows TV results and says "Movie search isn't configured yet". The live test happens on the deployed site after the key is added. Until that test passes, the API work should not be listed as a resume claim.
+> **Current status: Milestone 2 is live on Vercel.**
+> Title search across two APIs — TMDB for movies, TVMaze for TV — was verified working on the deployed site on December 19, 2026, along with the add flow, per-source outcomes and the duplicate guard. Exact-title matches are ordered by prominence (see Ranking below); that refinement came after the first check, so re-verify it live before relying on it. Resume claims follow live verification, not the other way round.
 >
-> The shelf still starts from clearly labeled **demo data**. Titles added through search live **in memory for the session only** and disappear on reload — there is no sign-in or saving yet (Milestone 3).
+> The shelf still starts from clearly labeled **demo data**. Titles added through search live **in memory for the session only** and disappear on reload — there is no sign-in or saving yet (Milestone 3 accounts).
 
 ## Stack
 
@@ -86,7 +86,7 @@ All of this logic is pure and lives in `lib/search.ts`, so it is tested without 
 - **TMDB credentials (server only):** `TMDB_READ_ACCESS_TOKEN` (v4, sent as a Bearer header) is preferred; otherwise `TMDB_API_KEY` (v3, sent as `api_key`). They are read only inside server code, never sent to the browser, and never part of a cache key. See `.env.example`.
 - **Kind comes from the source, always.** Everything from TMDB's movie search is a movie; everything from TVMaze is TV — including TV movies and film adaptations listed there. A record's title, type, genre or year never changes its kind, and the add flow files an API result under its source's kind. Example: *Dirty Dancing* is a 1987 movie (TMDB) and a 1988 TV series (TVMaze); a search returns both, each correctly labeled.
 - **Dedupe never hides a real version.** The same `externalSource` + `externalId` collapses to one. Records of different kinds are never merged (even with the same title and year), and distinct ids from the same source are never merged (TVMaze's US and UK *The Real Dirty Dancing*, both 2022, both appear). A "keep the richer record" rule exists for the same title + year + kind from two different sources; with today's two sources it can't fire, and it's kept for any future source.
-- **Ranking:** results from the two sources are interleaved (each keeps its own order), then stably sorted: exact title match first (case- and accent-insensitive), then starts-with matches, then the rest. When an exact title exists as both a movie and a TV series, both sit together at the top. Capped at 12. Results with no title are dropped; a missing poster is fine; a missing year stays `null`.
+- **Ranking:** results from the two sources are interleaved (each keeps its own order, movies first), then stably sorted: exact title match first (case- and accent-insensitive), then starts-with matches, then the rest. When an exact title exists as both a movie and a TV series, both sit together at the top, and **within that exact-match tier they are ordered by prominence** so a famous show outranks an obscure same-name movie ("Severance" and "The Bear" lead with the 2022 series; the 1987 *Dirty Dancing* film still leads the obscure 1988 series). Prominence is a 0–100 value built from signals each source already returns: TVMaze's `show.weight` (already 0–100, used as-is; the search `score` is relevance, so it's ignored) and TMDB's `popularity` (unbounded, so squashed with `100·(1 − e^(−p/45))`, which puts a TMDB popularity of ~10 level with a TVMaze weight of ~20). If any exact match lacks a signal, the tier keeps the interleaved order. It only reorders: kinds are never changed or merged, tiers are unchanged, and the All / Movies / TV chips still only filter. Capped at 12. Results with no title are dropped; a missing poster is fine; a missing year stays `null`. The TVMaze scale was checked against live weights; the TMDB constant is a heuristic estimate (`TMDB_POPULARITY_SCALE` in `lib/search.ts`).
 - **In the UI:** every result shows a prominent **Movie** or **TV series** label and its year, and rows whose title also appears as the other kind say so. **All / Movies / TV** chips above the results (with counts) filter the list without reordering it.
 - **Per-source outcomes:** every response includes `sources`, e.g. `{"tmdb": {"status": "ok", "count": 0}, "tvmaze": {"status": "ok", "count": 3}}`. Each source is `ok` (with a count, possibly 0), `failed`, or `not-configured`, and the search panel shows a short note for anything other than "ok with results".
 - **Partial failure:** both upstreams are called in parallel with a 5-second timeout each. If one fails or isn't configured, the response has the other's results plus `"partial": true` and `"failedSources": ["tmdb"]` (or `"tvmaze"`). If neither can be searched, the route returns HTTP 502 with a readable `error` and the per-source reasons. A missing or 1-character `q` returns HTTP 400.
@@ -95,7 +95,7 @@ All of this logic is pure and lives in `lib/search.ts`, so it is tested without 
 
 ### Posters
 
-TV posters come from TVMaze (`static.tvmaze.com`); movie posters from TMDB (`image.tmdb.org`, w500), credited as "Poster: TMDB". The six demo movies still use Wikimedia-hosted theatrical posters (`upload.wikimedia.org`) until `npm run upgrade-demo-posters` is run with a key: it finds each demo movie on TMDB (title + year), checks that the w500 poster URL really returns an image, then rewrites `lib/demo-data.ts` with the TMDB poster, `posterSource: "TMDB"` and the movie's TMDB id (so search shows those demo movies as "In your library"). `--dry-run` checks without writing. Without a key it stops before making any request. Allowed image hosts are in `next.config.ts`.
+TV posters come from TVMaze (`static.tvmaze.com`); movie posters from TMDB (`image.tmdb.org`, w500), credited as "Poster: TMDB". The six demo movies use TMDB posters and carry their TMDB ids, so searching one shows it as "In your library". `npm run upgrade-demo-posters` produced that: it finds each demo movie on TMDB (title + year), checks that the w500 poster URL really returns an image, then rewrites `lib/demo-data.ts` with the TMDB poster, `posterSource: "TMDB"` and the movie's TMDB id. It only touches those fields, so it can be re-run safely; `--dry-run` checks without writing, and without a key it stops before making any request. Allowed image hosts are in `next.config.ts`.
 
 ### Attribution
 
@@ -126,7 +126,7 @@ Without a TMDB key everything still runs: TV search works and movie search repor
 
 `npm test` runs the Vitest suites in `tests/`:
 
-- `search.test.ts` — TMDB mapping (w500 poster URLs, `poster_path: null`, missing `release_date`, adult and untitled results dropped), genre id → name resolution (`Science Fiction` → `Sci-Fi`, unmapped names kept, the built-in fallback when the genre list is unavailable), TVMaze mapping, dedupe (never across kinds, never distinct same-source ids), ranking and the 12-result cap, the **Dirty Dancing case** (1987 TMDB movie + 1988 TVMaze series both survive with kinds unchanged, rank together at the top, filter by kind), per-source outcomes (ok-with-zero vs failed vs not-configured), partial failure, query validation and seasons pre-fill.
+- `search.test.ts` — TMDB mapping (w500 poster URLs, `poster_path: null`, missing `release_date`, adult and untitled results dropped), genre id → name resolution (`Science Fiction` → `Sci-Fi`, unmapped names kept, the built-in fallback when the genre list is unavailable), TVMaze mapping, dedupe (never across kinds, never distinct same-source ids), ranking, prominence ordering inside the exact-match tier (Severance and The Bear: series first; Dirty Dancing: movie first; missing-signal fallback), the 12-result cap, the **Dirty Dancing case** (1987 TMDB movie + 1988 TVMaze series both survive with kinds unchanged, rank together at the top, filter by kind), per-source outcomes (ok-with-zero vs failed vs not-configured), partial failure, query validation and seasons pre-fill.
 - `api-routes.test.ts` — the two route handlers with the network layer mocked: 400 for short queries, no-key behaviour (TMDB never called, `partial: true`, `tmdb: not-configured`), TMDB timeout, a zero-result source reported as ok/0, 502 when both fail, Inception 2010 ranked first, and the seasons route's empty / 400 / 404 / 502 paths.
 - `tmdb-auth.test.ts` — credential selection (v4 Bearer preferred, v3 `api_key` fallback, blank = not configured).
 - `add-title.test.ts` — the "In your library" check, building Titles + Seasons, "Poster: TMDB" credits, and filing API results by their source's kind.
@@ -138,7 +138,7 @@ Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | 1 | Demo shelf: full layout with labeled sample data | ✅ Built and deployed |
-| 2 | Live search: TMDB (movies) + TVMaze (TV), normalized into one result type; add flow | ✅ Built, unit-tested — ⏳ live test on the deployed site pending (needs TMDB key) |
+| 2 | Live search: TMDB (movies) + TVMaze (TV), normalized into one result type; add flow | ✅ Live on Vercel; search verified on the deployed site on Dec 19, 2026 |
 | 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security | Planned |
 
 ## Privacy

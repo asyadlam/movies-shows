@@ -68,7 +68,7 @@ export const demoTitles: Title[] = [
     posterUrl:
       "https://upload.wikimedia.org/wikipedia/en/2/2e/Inception_%282010%29_theatrical_poster.jpg",
     posterSource: WIKI,
-    genres: ["Science Fiction", "Thriller", "Action"],
+    genres: ["Sci-Fi", "Thriller", "Action"],
     summary:
       "A thief who steals secrets from people's dreams is offered a way home if he can plant an idea instead of taking one.",
     status: "watched",
@@ -128,7 +128,7 @@ export const demoTitles: Title[] = [
     year: 2024,
     posterUrl: "https://upload.wikimedia.org/wikipedia/en/5/52/Dune_Part_Two_poster.jpeg",
     posterSource: WIKI,
-    genres: ["Science Fiction", "Adventure", "Drama"],
+    genres: ["Sci-Fi", "Adventure", "Drama"],
     summary:
       "Paul Atreides joins the Fremen of Arrakis and wages war on the house that destroyed his family, while dreading the future he foresees.",
     status: "want-to-watch",
@@ -170,7 +170,7 @@ export const demoTitles: Title[] = [
     year: 2017,
     posterUrl: "https://static.tvmaze.com/uploads/images/original_untouched/504/1262352.jpg",
     posterSource: TVMAZE,
-    genres: ["Science Fiction", "Mystery", "Drama"],
+    genres: ["Sci-Fi", "Mystery", "Drama"],
     summary:
       "A missing child in a small German town exposes a time-travel knot binding four families across several generations.",
     status: "watched",
@@ -190,7 +190,7 @@ export const demoTitles: Title[] = [
     year: 2022,
     posterUrl: "https://static.tvmaze.com/uploads/images/original_untouched/548/1371406.jpg",
     posterSource: TVMAZE,
-    genres: ["Science Fiction", "Mystery", "Thriller"],
+    genres: ["Sci-Fi", "Mystery", "Thriller"],
     summary:
       "Office workers have their memories surgically split between work and home, until one team starts asking what their company really does.",
     status: "watching",

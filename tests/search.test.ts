@@ -3,6 +3,9 @@ import tmdbInception from "./fixtures/tmdb-search-inception.json";
 import tmdbDark from "./fixtures/tmdb-search-dark.json";
 import tmdbDirtyDancing from "./fixtures/tmdb-search-dirty-dancing.json";
 import tmdbGenreList from "./fixtures/tmdb-genre-movie-list.json";
+import tmdbSeverance from "./fixtures/tmdb-search-severance.json";
+import tmdbTheBear from "./fixtures/tmdb-search-the-bear.json";
+import tvmazeTheBear from "./fixtures/tvmaze-search-the-bear.json";
 import tvmazeDark from "./fixtures/tvmaze-search-dark.json";
 import tvmazeDirtyDancing from "./fixtures/tvmaze-search-dirty-dancing.json";
 import tvmazeSeverance from "./fixtures/tvmaze-search-severance.json";
@@ -28,6 +31,8 @@ import {
   stripHtml,
   titlesInBothKinds,
   tmdbPosterUrl,
+  tmdbProminence,
+  tvmazeProminence,
   validateQuery,
   yearFromDate,
   type SearchResult,
@@ -60,6 +65,7 @@ describe("TMDB mapping", () => {
       year: 2010,
       posterUrl: "https://image.tmdb.org/t/p/w500/fixtureInceptionPoster.jpg",
       genres: ["Action", "Sci-Fi", "Adventure"],
+      prominence: 50.3, // from the fixture's TMDB popularity via tmdbProminence
       summary:
         "Cobb, a skilled thief who commits corporate espionage by infiltrating the subconscious of his targets, is offered a chance to regain his old life as payment for a task considered to be impossible.",
     });
@@ -436,5 +442,93 @@ describe("seasons pre-fill", () => {
   it("returns an empty list for a show with no season data", () => {
     expect(mapSeasons([], [])).toEqual([]);
     expect(mapSeasons(undefined, undefined)).toEqual([]);
+  });
+});
+
+describe("prominence ordering within exact title matches", () => {
+  const names = buildGenreNames(tmdbGenreList);
+  const label = (r: SearchResult) => `${r.title} | ${r.kind} | ${r.year} | ${r.externalSource}`;
+
+  it("maps each source's signal onto a comparable 0-100 scale", () => {
+    expect(tvmazeProminence(100)).toBe(100);
+    expect(tvmazeProminence(20)).toBe(20);
+    expect(tvmazeProminence(250)).toBe(100); // clamped
+    expect(tmdbProminence(0)).toBe(0);
+    expect(tmdbProminence(10)).toBeCloseTo(20, 0); // TMDB ~10 lines up with TVMaze ~20
+    expect(tmdbProminence(5000)).toBe(100);
+    expect(tmdbProminence(6.8)!).toBeLessThan(tmdbProminence(20.4)!);
+    for (const bad of [null, undefined, Number.NaN, -3]) expect(tmdbProminence(bad)).toBeNull();
+    for (const bad of [null, undefined, Number.NaN]) expect(tvmazeProminence(bad)).toBeNull();
+  });
+
+  it("carries the recorded signals through normalization", () => {
+    expect(normalizeTVMaze(tvmazeSeverance)[0].prominence).toBe(100);
+    expect(normalizeTmdb(tmdbSeverance, names)[0].prominence).toBeGreaterThan(0);
+    expect(normalizeTmdb(tmdbSeverance, names)[0].prominence).toBeLessThan(50);
+  });
+
+  it("Severance: the 2022 series outranks the obscure 2006 movie, which stays present as a movie", () => {
+    const merged = mergeResults(
+      "severance",
+      normalizeTmdb(tmdbSeverance, names),
+      normalizeTVMaze(tvmazeSeverance),
+    );
+    expect(merged.slice(0, 2).map(label)).toEqual([
+      "Severance | tv | 2022 | tvmaze",
+      "Severance | movie | 2006 | tmdb",
+    ]);
+  });
+
+  it("The Bear: the 2022 series outranks the 1988 movie, which stays present as a movie", () => {
+    const merged = mergeResults(
+      "the bear",
+      normalizeTmdb(tmdbTheBear, names),
+      normalizeTVMaze(tvmazeTheBear),
+    );
+    expect(merged.slice(0, 2).map(label)).toEqual([
+      "The Bear | tv | 2022 | tvmaze",
+      "The Bear | movie | 1988 | tmdb",
+    ]);
+    // The starts-with match "I Kill The Bear" does not start with the query, so it sits below both.
+    expect(merged.map((r) => r.title).slice(2)).toEqual(["I Kill The Bear"]);
+  });
+
+  it("Dirty Dancing: the famous 1987 movie still leads the obscure 1988 series", () => {
+    const merged = mergeResults(
+      "dirty dancing",
+      normalizeTmdb(tmdbDirtyDancing, names),
+      normalizeTVMaze(tvmazeDirtyDancing),
+    );
+    expect(merged.slice(0, 2).map(label)).toEqual([
+      "Dirty Dancing | movie | 1987 | tmdb",
+      "Dirty Dancing | tv | 1988 | tvmaze",
+    ]);
+  });
+
+  it("falls back to the stable movie-first order when any exact match lacks a signal", () => {
+    const movie = result({ externalSource: "tmdb", externalId: "m", title: "Severance", kind: "movie", year: 2006, prominence: null });
+    const show = result({ externalSource: "tvmaze", externalId: "s", title: "Severance", kind: "tv", year: 2022, prominence: 100 });
+    expect(mergeResults("severance", [movie], [show]).map((r) => r.kind)).toEqual(["movie", "tv"]);
+    // Raw upstream data with no popularity / weight behaves the same way.
+    const bareMovie = normalizeTmdb({ results: [{ id: 1, title: "Severance", release_date: "2006-01-01" }] }, names);
+    const bareShow = normalizeTVMaze([{ show: { id: 2, name: "Severance", premiered: "2022-02-18" } }]);
+    expect(bareMovie[0].prominence).toBeNull();
+    expect(bareShow[0].prominence).toBeNull();
+    expect(mergeResults("severance", bareMovie, bareShow).map((r) => r.kind)).toEqual(["movie", "tv"]);
+  });
+
+  it("never lifts a prominent partial match above an exact match, and keeps kinds untouched", () => {
+    const exactMovie = result({ externalSource: "tmdb", externalId: "m", title: "The Bear", kind: "movie", year: 1988, prominence: 12 });
+    const famousPartial = result({ externalSource: "tvmaze", externalId: "p", title: "The Bear Necessities", kind: "tv", year: 2020, prominence: 100 });
+    const ranked = rankResults([famousPartial, exactMovie], "the bear");
+    expect(ranked.map((r) => r.externalId)).toEqual(["m", "p"]); // exact first, starts-with second
+    expect(ranked.map((r) => r.kind)).toEqual(["movie", "tv"]);
+  });
+
+  it("keeps ranking order when the kind filters are applied (filters only filter)", () => {
+    const merged = mergeResults("the bear", normalizeTmdb(tmdbTheBear, names), normalizeTVMaze(tvmazeTheBear));
+    expect(filterResultsByKind(merged, "tv").map((r) => r.externalId)).toEqual(["54198", "87455"]);
+    expect(filterResultsByKind(merged, "movie").map(label)).toEqual(["The Bear | movie | 1988 | tmdb"]);
+    expect(filterResultsByKind(merged, "all")).toEqual(merged);
   });
 });

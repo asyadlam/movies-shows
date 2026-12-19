@@ -1,0 +1,38 @@
+[
+  {
+    "score": 1.1810406,
+    "show": {
+      "id": 54198,
+      "name": "The Bear",
+      "premiered": "2022-06-23",
+      "genres": [
+        "Drama",
+        "Comedy",
+        "Food"
+      ],
+      "weight": 99,
+      "image": {
+        "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/629/1574642.jpg",
+        "original": "https://static.tvmaze.com/uploads/images/original_untouched/629/1574642.jpg"
+      },
+      "summary": "<p>Carmy, a young fine-dining chef, comes home to Chicago to run his family sandwich shop. As he fights to transform the shop and himself, he works alongside a rough-around-the-edges crew that ultimately reveal themselves as his chosen family.</p>"
+    }
+  },
+  {
+    "score": 0.88684535,
+    "show": {
+      "id": 87455,
+      "name": "I Kill The Bear",
+      "premiered": "2026-11-06",
+      "genres": [
+        "Comedy"
+      ],
+      "weight": 97,
+      "image": {
+        "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/650/1625136.jpg",
+        "original": "https://static.tvmaze.com/uploads/images/original_untouched/650/1625136.jpg"
+      },
+      "summary": "<p><b>I Kill The Bear </b>is a comedy about a family of bear wranglers for film sets, and why – after 100 years – they've decided to make this film their last. </p>"
+    }
+  }
+]

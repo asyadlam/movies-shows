@@ -27,6 +27,12 @@ export interface SearchResult {
   posterUrl: string | null;
   genres: string[];
   summary: string;
+  /**
+   * How well-known this title is, on a 0–100 scale comparable across sources
+   * (see `tmdbProminence` / `tvmazeProminence`). Only used to order results
+   * whose titles match the query exactly; `null` when the source gave no signal.
+   */
+  prominence?: number | null;
 }
 
 export const MAX_RESULTS = 12;
@@ -74,6 +80,8 @@ export interface TmdbMovie {
   poster_path?: string | null;
   genre_ids?: number[] | null;
   adult?: boolean;
+  /** TMDB's rolling popularity score: unbounded, ~1–5 obscure, ~15–60 well known. */
+  popularity?: number | null;
 }
 
 export interface TmdbSearchResponse {
@@ -94,6 +102,8 @@ export interface TVMazeShow {
   genres?: string[] | null;
   summary?: string | null;
   image?: { medium?: string | null; original?: string | null } | null;
+  /** TVMaze's own 0–100 prominence rating (~100 for the biggest shows, <40 for obscure ones). */
+  weight?: number | null;
 }
 
 export interface TVMazeSearchHit {
@@ -260,6 +270,38 @@ function uniqueGenres(list: (string | null | undefined)[]): string[] {
 // Mapping: one upstream record -> SearchResult
 // ---------------------------------------------------------------------------
 
+/**
+ * Cross-source prominence, used only to order exact-title matches.
+ *
+ * Both sources publish a popularity signal, but on different scales, so each
+ * is mapped onto 0–100 where ~100 means "everyone has heard of it":
+ *  - TVMaze: `show.weight` is already 0–100 (checked live, Dec 2026: Severance
+ *    100, The Bear 99, the obscure 1988 Dirty Dancing series 20, an obscure
+ *    1995 French miniseries 8), so it is used as-is (clamped). The search
+ *    `score` is query relevance, not prominence, so it is ignored.
+ *  - TMDB: `popularity` is unbounded (obscure ≈ 1–5, a well-known classic
+ *    ≈ 15–60, a current blockbuster 100s), so it is squashed with
+ *    100·(1 − e^(−p/45)): 5 → 11, 10 → 20, 20 → 36, 50 → 67, 100 → 89. A TMDB
+ *    popularity of ~10 therefore lines up with a TVMaze weight of ~20, and a
+ *    single trending spike cannot dwarf everything else.
+ * A missing or invalid signal gives `null`, and ranking then falls back to the
+ * stable interleave order. These are heuristics, not measurements: the TVMaze
+ * side was checked against live weights, but the TMDB constant is an estimate
+ * — if live ordering ever looks off, adjust `TMDB_POPULARITY_SCALE`.
+ */
+const TMDB_POPULARITY_SCALE = 45;
+const clampProminence = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
+
+export function tmdbProminence(popularity: number | null | undefined): number | null {
+  if (typeof popularity !== "number" || !Number.isFinite(popularity) || popularity < 0) return null;
+  return clampProminence(100 * (1 - Math.exp(-popularity / TMDB_POPULARITY_SCALE)));
+}
+
+export function tvmazeProminence(weight: number | null | undefined): number | null {
+  if (typeof weight !== "number" || !Number.isFinite(weight)) return null;
+  return clampProminence(weight);
+}
+
 export function mapTmdbMovie(item: TmdbMovie, genreNames: GenreNames): SearchResult | null {
   const title = item.title?.trim();
   if (!title || typeof item.id !== "number") return null;
@@ -272,6 +314,7 @@ export function mapTmdbMovie(item: TmdbMovie, genreNames: GenreNames): SearchRes
     posterUrl: tmdbPosterUrl(item.poster_path),
     genres: resolveTmdbGenres(item.genre_ids, genreNames),
     summary: (item.overview ?? "").trim(),
+    prominence: tmdbProminence(item.popularity),
   };
 }
 
@@ -288,6 +331,7 @@ export function mapTVMazeShow(hit: TVMazeSearchHit): SearchResult | null {
     posterUrl: show.image?.original || show.image?.medium || null,
     genres: uniqueGenres((show.genres ?? []).map((g) => (g ? (TVMAZE_GENRE_TO_PRESET[g] ?? g) : g))),
     summary: stripHtml(show.summary),
+    prominence: tvmazeProminence(show.weight),
   };
 }
 
@@ -381,14 +425,28 @@ export function matchTier(title: string, query: string): 0 | 1 | 2 {
 }
 
 /**
- * Stable sort by match tier; within a tier the incoming order is kept.
- * When an exact title exists as both a movie and a TV series, both land in
- * tier 0 and so sit together at the top (movie first, from the interleave).
+ * Stable sort by match tier. Within the exact-title tier, results are ordered
+ * by prominence (highest first), so a famous show outranks an obscure movie of
+ * the same name — and vice versa (the 1987 Dirty Dancing film still leads the
+ * 1988 series). Kinds are only ever ordered, never changed or merged.
+ *
+ * Prominence is used only when every exact match carries a signal; if any is
+ * missing, the whole tier keeps the incoming (interleaved, movie-first) order,
+ * because mixing "known" and "unknown" scores would not be a fair comparison.
+ * Ties and every other tier also keep the incoming order.
  */
 export function rankResults(results: SearchResult[], query: string): SearchResult[] {
-  return results
-    .map((r, i) => ({ r, i, tier: matchTier(r.title, query) }))
-    .sort((a, b) => a.tier - b.tier || a.i - b.i)
+  const ranked = results.map((r, i) => ({ r, i, tier: matchTier(r.title, query) }));
+  const exact = ranked.filter((x) => x.tier === 0);
+  const byProminence =
+    exact.length > 1 && exact.every((x) => typeof x.r.prominence === "number");
+  return ranked
+    .sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        (byProminence && a.tier === 0 ? (b.r.prominence as number) - (a.r.prominence as number) : 0) ||
+        a.i - b.i,
+    )
     .map((x) => x.r);
 }
 
