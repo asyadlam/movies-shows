@@ -13,20 +13,19 @@
  */
 import type { Season, Title } from "./types";
 
-const WIKI = "Wikimedia (English Wikipedia theatrical poster)";
 const TVMAZE = "TVMaze API (static.tvmaze.com)";
 
 export const demoTitles: Title[] = [
   // ---------- Movies (demo) ----------
   {
     id: "demo-spirited-away",
-    externalSource: "manual",
-    externalId: null,
+    externalSource: "tmdb",
+    externalId: "129",
     title: "Spirited Away",
     kind: "movie",
     year: 2001,
-    posterUrl: "https://upload.wikimedia.org/wikipedia/en/d/db/Spirited_Away_Japanese_poster.png",
-    posterSource: WIKI,
+    posterUrl: "https://image.tmdb.org/t/p/w500/jUo8cNmU400WtZiJss45HNXlQ2e.jpg",
+    posterSource: "TMDB",
     genres: ["Animation", "Fantasy", "Adventure"],
     summary:
       "A sullen ten-year-old wanders into a spirit world and has to work in a bathhouse for gods to free her parents. Hayao Miyazaki's Studio Ghibli classic.",
@@ -40,13 +39,13 @@ export const demoTitles: Title[] = [
   },
   {
     id: "demo-amelie",
-    externalSource: "manual",
-    externalId: null,
+    externalSource: "tmdb",
+    externalId: "194",
     title: "Amélie",
     kind: "movie",
     year: 2001,
-    posterUrl: "https://upload.wikimedia.org/wikipedia/en/5/53/Amelie_poster.jpg",
-    posterSource: WIKI,
+    posterUrl: "https://image.tmdb.org/t/p/w500/nSxDa3M9aMvGVLoItzWTepQ5h5d.jpg",
+    posterSource: "TMDB",
     genres: ["Comedy", "Romance"],
     summary:
       "A shy Montmartre café waitress decides to quietly improve the lives of the people around her, while dodging a chance at love herself.",
@@ -60,14 +59,13 @@ export const demoTitles: Title[] = [
   },
   {
     id: "demo-inception",
-    externalSource: "manual",
-    externalId: null,
+    externalSource: "tmdb",
+    externalId: "27205",
     title: "Inception",
     kind: "movie",
     year: 2010,
-    posterUrl:
-      "https://upload.wikimedia.org/wikipedia/en/2/2e/Inception_%282010%29_theatrical_poster.jpg",
-    posterSource: WIKI,
+    posterUrl: "https://image.tmdb.org/t/p/w500/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
+    posterSource: "TMDB",
     genres: ["Sci-Fi", "Thriller", "Action"],
     summary:
       "A thief who steals secrets from people's dreams is offered a way home if he can plant an idea instead of taking one.",
@@ -81,13 +79,13 @@ export const demoTitles: Title[] = [
   },
   {
     id: "demo-la-la-land",
-    externalSource: "manual",
-    externalId: null,
+    externalSource: "tmdb",
+    externalId: "313369",
     title: "La La Land",
     kind: "movie",
     year: 2016,
-    posterUrl: "https://upload.wikimedia.org/wikipedia/en/a/ab/La_La_Land_%28film%29.png",
-    posterSource: WIKI,
+    posterUrl: "https://image.tmdb.org/t/p/w500/uDO8zWDhfWwoFdKS4fzkUJt0Rf0.jpg",
+    posterSource: "TMDB",
     genres: ["Musical", "Romance", "Drama"],
     summary:
       "A jazz pianist and an aspiring actress fall for each other in Los Angeles while chasing ambitions that pull them apart.",
@@ -101,13 +99,13 @@ export const demoTitles: Title[] = [
   },
   {
     id: "demo-past-lives",
-    externalSource: "manual",
-    externalId: null,
+    externalSource: "tmdb",
+    externalId: "666277",
     title: "Past Lives",
     kind: "movie",
     year: 2023,
-    posterUrl: "https://upload.wikimedia.org/wikipedia/en/d/da/Past_Lives_film_poster.png",
-    posterSource: WIKI,
+    posterUrl: "https://image.tmdb.org/t/p/w500/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
+    posterSource: "TMDB",
     genres: ["Drama", "Romance"],
     summary:
       "Two childhood friends from Seoul reconnect over two decades and two continents, wondering what might have been.",
@@ -121,13 +119,13 @@ export const demoTitles: Title[] = [
   },
   {
     id: "demo-dune-part-two",
-    externalSource: "manual",
-    externalId: null,
+    externalSource: "tmdb",
+    externalId: "693134",
     title: "Dune: Part Two",
     kind: "movie",
     year: 2024,
-    posterUrl: "https://upload.wikimedia.org/wikipedia/en/5/52/Dune_Part_Two_poster.jpeg",
-    posterSource: WIKI,
+    posterUrl: "https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+    posterSource: "TMDB",
     genres: ["Sci-Fi", "Adventure", "Drama"],
     summary:
       "Paul Atreides joins the Fremen of Arrakis and wages war on the house that destroyed his family, while dreading the future he foresees.",
