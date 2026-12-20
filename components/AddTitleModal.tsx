@@ -26,29 +26,58 @@ import { Poster } from "./Poster";
 import { GenreChip } from "./badges";
 import { AddTitleForm } from "./AddTitleForm";
 import { useTitleSearch, type SearchView } from "./useTitleSearch";
+import type { ActionResult } from "./useLibrary";
 
 interface AddTitleModalProps {
   titles: Title[];
-  onAdd: (draft: TitleDraft, seasons: SeasonDraft[]) => void;
+  /**
+   * Signed-out / not-configured mode: search still works, but choosing a result (or
+   * "Add manually") calls `onBlocked` instead of opening the add form.
+   */
+  gate?: { message: string; onBlocked: () => void };
+  /** Saves to the user's account; resolves with the outcome (the modal is closed by the parent on success). */
+  onAdd: (draft: TitleDraft, seasons: SeasonDraft[]) => Promise<ActionResult>;
   onClose: () => void;
 }
 
 type Step = { kind: "search" } | { kind: "form"; draft: TitleDraft; mode: "result" | "manual" };
 
-export const PREVIEW_NOTE = "Preview: adds aren't saved yet — accounts arrive in Milestone 3.";
-
 /** "Add a title": search both APIs, pick a result (or add manually), fill the form. */
-export function AddTitleModal({ titles, onAdd, onClose }: AddTitleModalProps) {
+export function AddTitleModal({ titles, gate, onAdd, onClose }: AddTitleModalProps) {
   const [step, setStep] = useState<Step>({ kind: "search" });
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState(false); // the database said it's already there
   const inputRef = useRef<HTMLInputElement>(null);
   const { view, retry } = useTitleSearch(query);
   const keys = useMemo(() => libraryKeys(titles), [titles]);
 
-  const openManual = () => setStep({ kind: "form", draft: blankManualDraft(), mode: "manual" });
-  const openResult = (r: SearchResult) =>
+  const resetSave = () => {
+    setSaveError(null);
+    setDuplicate(false);
+  };
+  const openManual = () => {
+    if (gate) return gate.onBlocked();
+    resetSave();
+    setStep({ kind: "form", draft: blankManualDraft(), mode: "manual" });
+  };
+  const openResult = (r: SearchResult) => {
+    if (gate) return gate.onBlocked();
+    resetSave();
     setStep({ kind: "form", draft: draftFromResult(r), mode: "result" });
+  };
+  const save = async (draft: TitleDraft, seasons: SeasonDraft[]) => {
+    setSaving(true);
+    resetSave();
+    const result = await onAdd(draft, seasons);
+    setSaving(false);
+    if (!result.ok) {
+      if (result.duplicate) setDuplicate(true);
+      else setSaveError(result.error);
+    }
+  };
 
   return (
     <Sheet
@@ -66,6 +95,14 @@ export function AddTitleModal({ titles, onAdd, onClose }: AddTitleModalProps) {
             <p className="mt-1 text-sm text-mauve">
               Search movies (TMDB) and TV shows (TVMaze) by title.
             </p>
+            {gate && (
+              <p
+                role="note"
+                className="mt-3 rounded-2xl bg-lavender/10 px-4 py-2.5 text-sm text-lavender ring-1 ring-inset ring-lavender/25"
+              >
+                {gate.message}
+              </p>
+            )}
           </div>
 
           <label className="relative block">
@@ -93,7 +130,7 @@ export function AddTitleModal({ titles, onAdd, onClose }: AddTitleModalProps) {
           />
 
           <div className="flex flex-col gap-3 border-t border-white/5 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-mauve">{PREVIEW_NOTE}</p>
+            <p className="text-xs text-mauve">{gate ? "Search is open to everyone." : "Titles you add are saved to your account."}</p>
             <button
               type="button"
               onClick={openManual}
@@ -108,9 +145,14 @@ export function AddTitleModal({ titles, onAdd, onClose }: AddTitleModalProps) {
           key={`${step.draft.externalSource}:${step.draft.externalId ?? "manual"}`}
           initialDraft={step.draft}
           mode={step.mode}
-          alreadyInLibrary={isInLibrary(keys, step.draft)}
-          onBack={() => setStep({ kind: "search" })}
-          onSave={(draft, seasons) => onAdd(draft, seasons)}
+          alreadyInLibrary={duplicate || isInLibrary(keys, step.draft)}
+          saving={saving}
+          saveError={saveError}
+          onBack={() => {
+            resetSave();
+            setStep({ kind: "search" });
+          }}
+          onSave={(draft, seasons) => void save(draft, seasons)}
         />
       )}
     </Sheet>

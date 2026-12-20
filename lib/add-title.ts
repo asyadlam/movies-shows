@@ -2,12 +2,11 @@
  * Pure helpers for the Add flow: turning a search result (or a blank manual
  * entry) plus the form's choices into a library Title and its Seasons.
  *
- * Milestone 2 keeps added titles in memory for the session only — nothing is
- * written to localStorage or any browser storage. Accounts and cloud saving
- * arrive in Milestone 3.
+ * The result is saved to Supabase by lib/library-api.ts (Milestone 3); these
+ * helpers do no I/O and touch no browser storage.
  */
 import type { ExternalSource, Season, Title, TitleKind, Verdict, WatchStatus } from "./types";
-import { KIND_BY_SOURCE, resultKey, type SearchResult, type SeasonDraft } from "./search";
+import { KIND_BY_SOURCE, resultKey, type SearchResult } from "./search";
 
 export const PRESET_GENRES = [
   "Comedy",
@@ -108,6 +107,9 @@ export function parseYear(value: string): number | null {
   return year >= 1870 && year <= 2200 ? year : null;
 }
 
+/** Season fields to save (a search `SeasonDraft` or an imported season both fit). */
+export type SeasonInput = Omit<Season, "id" | "titleId">;
+
 export interface BuildOptions {
   id: string;
   createdAt: string;
@@ -116,7 +118,7 @@ export interface BuildOptions {
 /** Build the library Title (+ Seasons) to add. Pure: id and time are passed in. */
 export function buildLibraryEntry(
   draft: TitleDraft,
-  seasonDrafts: SeasonDraft[],
+  seasonDrafts: readonly SeasonInput[],
   { id, createdAt }: BuildOptions,
 ): { title: Title; seasons: Season[] } {
   const notes = draft.notes.trim();

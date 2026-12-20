@@ -1,0 +1,304 @@
+/**
+ * Pure helpers for talking to Supabase: snake_case rows <-> the app's
+ * camelCase `Title` / `Season` types, edit normalization, season arithmetic
+ * and error classification. No I/O and no React, so all of it is unit tested.
+ *
+ * The database schema lives in supabase/schema.sql.
+ */
+import type {
+  ExternalSource,
+  Season,
+  Title,
+  TitleKind,
+  Verdict,
+  WatchStatus,
+} from "./types";
+
+// ---------------------------------------------------------------------------
+// Row shapes (what PostgREST returns / accepts)
+// ---------------------------------------------------------------------------
+
+export interface TitleRow {
+  id: string;
+  user_id: string;
+  external_source: ExternalSource;
+  external_id: string | null;
+  title: string;
+  kind: TitleKind;
+  year: number | null;
+  poster_url: string | null;
+  poster_source: string | null;
+  genres: string[] | null;
+  summary: string | null;
+  status: WatchStatus;
+  verdict: Verdict | null;
+  rating: number | null;
+  notes: string | null;
+  date_watched: string | null;
+  next_up: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface SeasonRow {
+  id: string;
+  title_id: string;
+  season_number: number;
+  episodes_total: number | null;
+  episodes_watched: number;
+  watched: boolean;
+  verdict: Verdict | null;
+  note: string | null;
+}
+
+/** Columns the app sets on insert (id may be supplied; created_at/updated_at are DB defaults). */
+export type TitleInsertRow = Omit<TitleRow, "id" | "created_at" | "updated_at"> & { id?: string };
+export type SeasonInsertRow = Omit<SeasonRow, "id"> & { id?: string };
+
+// ---------------------------------------------------------------------------
+// Row -> app types
+// ---------------------------------------------------------------------------
+
+export function rowToTitle(row: TitleRow): Title {
+  return {
+    id: row.id,
+    externalSource: row.external_source,
+    externalId: row.external_id,
+    title: row.title,
+    kind: row.kind,
+    year: row.year,
+    posterUrl: row.poster_url,
+    posterSource: row.poster_source,
+    genres: Array.isArray(row.genres) ? row.genres : [],
+    summary: row.summary ?? "",
+    status: row.status,
+    verdict: row.verdict,
+    rating: row.rating,
+    notes: row.notes,
+    dateWatched: row.date_watched,
+    nextUp: row.next_up,
+    createdAt: row.created_at,
+  };
+}
+
+export function rowToSeason(row: SeasonRow): Season {
+  return {
+    id: row.id,
+    titleId: row.title_id,
+    seasonNumber: row.season_number,
+    episodesTotal: row.episodes_total,
+    episodesWatched: row.episodes_watched,
+    watched: row.watched,
+    verdict: row.verdict,
+    note: row.note,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// App types -> rows
+// ---------------------------------------------------------------------------
+
+/** Title fields the app writes on insert. `summary` is stored as null when empty. */
+export function titleToInsertRow(
+  title: Omit<Title, "id" | "createdAt"> & { id?: string },
+  userId: string,
+): TitleInsertRow {
+  const row: TitleInsertRow = {
+    user_id: userId,
+    external_source: title.externalSource,
+    external_id: title.externalSource === "manual" ? null : title.externalId,
+    title: title.title,
+    kind: title.kind,
+    year: title.year,
+    poster_url: title.posterUrl,
+    poster_source: title.posterSource,
+    genres: title.genres,
+    summary: title.summary.trim() === "" ? null : title.summary,
+    status: title.status,
+    verdict: title.verdict,
+    rating: title.rating,
+    notes: title.notes,
+    date_watched: title.dateWatched,
+    next_up: title.nextUp,
+  };
+  if (title.id) row.id = title.id;
+  return row;
+}
+
+export function seasonToInsertRow(
+  season: Omit<Season, "id" | "titleId">,
+  titleId: string,
+): SeasonInsertRow {
+  return {
+    title_id: titleId,
+    season_number: season.seasonNumber,
+    episodes_total: season.episodesTotal,
+    episodes_watched: season.episodesWatched,
+    watched: season.watched,
+    verdict: season.verdict,
+    note: season.note,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Editing a title
+// ---------------------------------------------------------------------------
+
+/** The fields the edit form can change. `notes` is plain text ("" = none). */
+export interface TitleEdits {
+  status: WatchStatus;
+  verdict: Verdict | null;
+  rating: number | null;
+  genres: string[];
+  dateWatched: string | null;
+  notes: string;
+  nextUp: boolean;
+}
+
+export function editsFromTitle(title: Title): TitleEdits {
+  return {
+    status: title.status,
+    verdict: title.verdict,
+    rating: title.rating,
+    genres: [...title.genres],
+    dateWatched: title.dateWatched,
+    notes: title.notes ?? "",
+    nextUp: title.nextUp,
+  };
+}
+
+/**
+ * Clean up edits the same way the add flow does: trimmed unique genres, empty
+ * notes -> null, a Want-to-Watch title has no date watched, and only a
+ * Want-to-Watch title can be Next up.
+ */
+export function normalizeEdits(edits: TitleEdits): Omit<TitleEdits, "notes"> & { notes: string | null } {
+  const wantToWatch = edits.status === "want-to-watch";
+  const notes = edits.notes.trim();
+  return {
+    status: edits.status,
+    verdict: edits.verdict,
+    rating: edits.rating,
+    genres: Array.from(new Set(edits.genres.map((g) => g.trim()).filter(Boolean))),
+    dateWatched: wantToWatch ? null : edits.dateWatched || null,
+    notes: notes || null,
+    nextUp: wantToWatch ? edits.nextUp : false,
+  };
+}
+
+export type TitlePatch = ReturnType<typeof normalizeEdits>;
+
+/** Apply normalized edits to a title (used for optimistic UI). */
+export function applyTitlePatch(title: Title, patch: TitlePatch): Title {
+  return { ...title, ...patch };
+}
+
+export function titlePatchToRow(patch: TitlePatch) {
+  return {
+    status: patch.status,
+    verdict: patch.verdict,
+    rating: patch.rating,
+    genres: patch.genres,
+    date_watched: patch.dateWatched,
+    notes: patch.notes,
+    next_up: patch.nextUp,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Season changes
+// ---------------------------------------------------------------------------
+
+export interface SeasonPatch {
+  episodesWatched?: number;
+  watched?: boolean;
+  verdict?: Verdict | null;
+  note?: string | null;
+}
+
+export function seasonPatchToRow(patch: SeasonPatch) {
+  const row: Partial<Pick<SeasonRow, "episodes_watched" | "watched" | "verdict" | "note">> = {};
+  if (patch.episodesWatched !== undefined) row.episodes_watched = patch.episodesWatched;
+  if (patch.watched !== undefined) row.watched = patch.watched;
+  if (patch.verdict !== undefined) row.verdict = patch.verdict;
+  if (patch.note !== undefined) row.note = patch.note;
+  return row;
+}
+
+export function applySeasonPatch(season: Season, patch: SeasonPatch): Season {
+  return { ...season, ...patch };
+}
+
+/** Clamp an episode count to 0..total (just >= 0 when the total isn't known). */
+export function clampEpisodes(value: number, total: number | null): number {
+  const whole = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+  return total == null ? whole : Math.min(whole, total);
+}
+
+/**
+ * Stepper: move episodes watched by `delta`, clamped to 0..total.
+ * Reaching a known total marks the season watched; dropping below it clears
+ * the flag. With an unknown total the watched flag is left alone.
+ */
+export function stepEpisodes(season: Season, delta: number): SeasonPatch {
+  const next = clampEpisodes(season.episodesWatched + delta, season.episodesTotal);
+  const patch: SeasonPatch = { episodesWatched: next };
+  if (season.episodesTotal != null && season.episodesTotal > 0) {
+    patch.watched = next >= season.episodesTotal;
+  }
+  return patch;
+}
+
+/**
+ * Toggle "watched". Turning it on fills the progress bar when the total is
+ * known; turning it off keeps the episode count so nothing is lost.
+ */
+export function toggleSeasonWatched(season: Season): SeasonPatch {
+  if (season.watched) return { watched: false };
+  const patch: SeasonPatch = { watched: true };
+  if (season.episodesTotal != null) patch.episodesWatched = season.episodesTotal;
+  return patch;
+}
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+/** Anything with the fields PostgREST / GoTrue errors carry. */
+export interface ErrorLike {
+  code?: string | null;
+  message?: string | null;
+  status?: number | null;
+  details?: string | null;
+}
+
+/** Postgres unique_violation, e.g. the (user, source, external id) index. */
+export function isDuplicateError(error: ErrorLike | null | undefined): boolean {
+  return error?.code === "23505";
+}
+
+/** An expired / invalid sign-in token (PostgREST PGRST301, or HTTP 401). */
+export function isAuthExpiredError(error: ErrorLike | null | undefined): boolean {
+  if (!error) return false;
+  if (error.status === 401 || error.code === "PGRST301" || error.code === "PGRST303") return true;
+  return /jwt (is )?expired|invalid jwt/i.test(error.message ?? "");
+}
+
+export type DbFailure =
+  | { kind: "duplicate"; message: string }
+  | { kind: "expired"; message: string }
+  | { kind: "other"; message: string };
+
+/** Turn a raw Supabase error into one of our failure kinds with a friendly message. */
+export function classifyDbError(
+  error: ErrorLike | null | undefined,
+  fallback = "Something went wrong saving to your library. Please try again.",
+): DbFailure {
+  if (isDuplicateError(error)) {
+    return { kind: "duplicate", message: "This title is already in your library." };
+  }
+  if (isAuthExpiredError(error)) {
+    return { kind: "expired", message: "Your session expired. Please sign in again." };
+  }
+  return { kind: "other", message: fallback };
+}

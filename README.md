@@ -2,16 +2,17 @@
 
 A personal website for tracking the movies and TV shows I've watched and want to watch: verdicts, star ratings, notes, and per-season progress for TV.
 
-> **Current status: Milestone 2 is live on Vercel.**
-> Title search across two APIs — TMDB for movies, TVMaze for TV — was verified working on the deployed site on December 19, 2026, along with the add flow, per-source outcomes and the duplicate guard. Exact-title matches are ordered by prominence (see Ranking below); that refinement came after the first check, so re-verify it live before relying on it. Resume claims follow live verification, not the other way round.
+> **Current status: Milestone 3 is built; Milestone 2 (search) is live on Vercel.**
+> Accounts and a real cloud-saved library (Supabase email + password sign-in, Postgres tables, row-level security) are implemented and unit-tested, and the SQL was exercised against a local Postgres. **They have not yet been verified against a live Supabase project**, so this README makes no claim that sign-in or privacy works until the live privacy test (see below) passes.
 >
-> The shelf still starts from clearly labeled **demo data**. Titles added through search live **in memory for the session only** and disappear on reload — there is no sign-in or saving yet (Milestone 3 accounts).
+> Signed out, the site is the public **demo** (clearly labeled sample data; search is open, saving asks you to sign in). Signed in, you see only your own library, loaded from and saved straight to the database. Demo data is never written to any account.
 
 ## Stack
 
 - [Next.js](https://nextjs.org) 16 (App Router, Cache Components) + TypeScript
 - Tailwind CSS v4
 - `next/image` for posters, with an allow-list of poster hosts
+- [Supabase](https://supabase.com) (Postgres, auth, row-level security) via `@supabase/supabase-js`, browser client only
 - [TMDB](https://www.themoviedb.org/) (movies) and [TVMaze](https://www.tvmaze.com/) (TV) APIs
 - Vitest for unit tests
 - npm
@@ -33,6 +34,12 @@ A personal website for tracking the movies and TV shows I've watched and want to
 - **Add manually** opens the same form blank (title, kind, year…), with no poster.
 - Saved titles appear immediately in the grid, tabs, stats, filters and detail view — for this session only (see Privacy).
 
+**Milestone 3 — accounts and a real library**
+- Email + password **sign up / sign in / sign out** (and password reset) in the same modal / bottom-sheet pattern. Friendly errors for a wrong password, an already-registered email and a weak password. The session is restored on load and the UI reacts to sign-in/out without a reload; an expired session falls back to the demo with a gentle note.
+- Signed in: the header shows your email and Sign out, the demo badge disappears, and the library loads **your** titles and seasons. A new account starts with a calm empty state.
+- **Real CRUD:** add (from search or manually; TV seasons pre-filled), edit from the detail view (optimistic, reverts with an error if the save fails), season progress (stepper, watched toggle, per-season verdict and note), and delete behind a confirmation. If a TV title's seasons fail to save, the just-created title is removed so nothing half-saved remains. A duplicate (same source + id) shows the same "In your library" state.
+- **Import JSON** (signed in): see the format below.
+
 ## Architecture
 
 ```
@@ -42,7 +49,9 @@ app/
   api/search/route.ts               GET /api/search?q=… (server only)
   api/shows/[id]/seasons/route.ts   GET /api/shows/<tvmazeId>/seasons (server only)
 components/
-  TrackerApp.tsx     Session library state, header + "Add a title", stats, library
+  TrackerApp.tsx     Demo vs signed-in modes, header, "Add a title", stats, library
+  useAuth.ts, useLibrary.ts   Session state; library loading + optimistic mutations
+  AuthModal.tsx, ImportModal.tsx, TitleFields.tsx, form-bits.tsx
   Library.tsx        Tabs, search, sort, genre chips, grid
   TitleCard.tsx, DetailModal.tsx, Poster.tsx, StatsStrip.tsx, badges.tsx
   Sheet.tsx          Shared modal / bottom sheet (Escape, backdrop tap, focus return)
@@ -50,7 +59,9 @@ components/
   AddTitleForm.tsx   Add form (pre-filled or manual), seasons preview
   useTitleSearch.ts  Debounced client call to /api/search
   useShowSeasons.ts  Client call to /api/shows/<id>/seasons
+supabase/schema.sql                 Tables, indexes, RLS policies, updated_at trigger (run once)
 lib/
+  supabase.ts, library-api.ts, db.ts, import.ts, auth-errors.ts   Client, queries, row mapping, import
   types.ts           Title and Season types (mirror the planned database schema)
   demo-data.ts       The 11 demo titles and their seasons (sample data)
   library.ts         Pure helpers: stats, filtering, searching, sorting, progress lines
@@ -101,6 +112,43 @@ TV posters come from TVMaze (`static.tvmaze.com`); movie posters from TMDB (`ima
 
 The footer says "This product uses the TMDB API but is not endorsed or certified by TMDB." with links to TMDB and TVMaze, as TMDB's terms require.
 
+## Accounts and database (Supabase)
+
+**Storage rules.** The database is the single source of truth: every save goes straight to Supabase Postgres. The browser stores only the Supabase-managed sign-in session; library data is never kept in localStorage or any local copy. Posters are stored as URLs.
+
+**Setup**
+1. Create a project at supabase.com.
+2. Open **SQL Editor**, paste `supabase/schema.sql`, and run it once (it is idempotent, so re-running is safe).
+3. **Authentication → Providers → Email**: email sign-in is on by default. *Confirm email* is on by default, so new accounts must click a link before they can sign in; turn it off while testing if you want instant sign-up.
+4. **Authentication → URL Configuration**: set **Site URL** to your deployed URL and add `http://localhost:3000` under Redirect URLs (used by confirmation and password-reset emails).
+5. Copy **Project URL** and the **anon (publishable) key** from Project Settings → API into `.env.local`:
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=...
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+   ```
+   On Vercel add the same two variables and **redeploy** — `NEXT_PUBLIC_*` values are baked in at build time. Never use or commit the service-role key; this app does not need it.
+
+Without these variables the site runs as the public demo and shows "Accounts aren't configured yet" instead of crashing.
+
+**RLS design.** Row-level security is enabled on `titles` and `seasons`. Policies allow only the `authenticated` role, and only for rows where `user_id = auth.uid()` (seasons are checked through their parent title); there are no policies for `anon`. `updated_at` is maintained by a database trigger.
+
+**Import format.** A signed-in user can import a JSON array (up to 500 entries / 2 MB):
+
+```json
+[
+  {
+    "title": "Severance", "kind": "tv", "year": 2022, "status": "watching",
+    "verdict": "loved", "rating": 5, "genres": ["Sci-Fi", "Thriller"],
+    "notes": "Rewatch before season 3.", "dateWatched": "2025-02-01",
+    "posterUrl": "https://static.tvmaze.com/uploads/images/medium_portrait/xxx.jpg",
+    "externalSource": "tvmaze", "externalId": "44458",
+    "seasons": [{ "seasonNumber": 1, "episodesTotal": 9, "episodesWatched": 9, "watched": true, "verdict": "loved", "note": "" }]
+  }
+]
+```
+
+Required: `title`, `kind` (`movie` | `tv`), `status` (`watched` | `watching` | `want-to-watch`). Everything else is optional; `externalSource` defaults to `manual`, and `tmdb` / `tvmaze` entries need an `externalId` and a matching kind. Poster URLs must be https on TMDB, TVMaze or Wikimedia. Invalid entries are skipped, duplicates (same source + id, or exact title + year + kind for manual) are skipped, and the result reads "Imported N, skipped M". Other formats are not guessed.
+
 ## Run locally
 
 Requires Node.js 22.12 or newer (Vitest 5's minimum; the app itself runs on Node 20.9+).
@@ -129,6 +177,9 @@ Without a TMDB key everything still runs: TV search works and movie search repor
 - `search.test.ts` — TMDB mapping (w500 poster URLs, `poster_path: null`, missing `release_date`, adult and untitled results dropped), genre id → name resolution (`Science Fiction` → `Sci-Fi`, unmapped names kept, the built-in fallback when the genre list is unavailable), TVMaze mapping, dedupe (never across kinds, never distinct same-source ids), ranking, prominence ordering inside the exact-match tier (Severance and The Bear: series first; Dirty Dancing: movie first; missing-signal fallback), the 12-result cap, the **Dirty Dancing case** (1987 TMDB movie + 1988 TVMaze series both survive with kinds unchanged, rank together at the top, filter by kind), per-source outcomes (ok-with-zero vs failed vs not-configured), partial failure, query validation and seasons pre-fill.
 - `api-routes.test.ts` — the two route handlers with the network layer mocked: 400 for short queries, no-key behaviour (TMDB never called, `partial: true`, `tmdb: not-configured`), TMDB timeout, a zero-result source reported as ok/0, 502 when both fail, Inception 2010 ranked first, and the seasons route's empty / 400 / 404 / 502 paths.
 - `tmdb-auth.test.ts` — credential selection (v4 Bearer preferred, v3 `api_key` fallback, blank = not configured).
+- `db.test.ts` — row ↔ Title/Season mapping, edit normalization, season stepper clamping and toggling, duplicate / expired-session error classification.
+- `import.test.ts` — import validation (required fields, kind vs source, poster hosts, limits), duplicate planning, summary text.
+- `library-api.test.ts` — the data layer against a fake client: add with rollback when seasons fail, duplicate mapping, updates, deletes, never-throw behaviour.
 - `add-title.test.ts` — the "In your library" check, building Titles + Seasons, "Poster: TMDB" credits, and filing API results by their source's kind.
 
 Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19, trimmed) and **hand-built TMDB responses** in TMDB's documented shape — see `tests/fixtures/README.md`.
@@ -139,11 +190,13 @@ Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19
 | --- | --- | --- |
 | 1 | Demo shelf: full layout with labeled sample data | ✅ Built and deployed |
 | 2 | Live search: TMDB (movies) + TVMaze (TV), normalized into one result type; add flow | ✅ Live on Vercel; search verified on the deployed site on Dec 19, 2026 |
-| 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security | Planned |
+| 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security, JSON import | Built and unit-tested; awaiting live privacy test |
+| 4 | Export and polish | Planned |
 
 ## Privacy
 
-- The starting shelf is **sample demo data**. Its ratings, notes and dates are invented and describe no real person's viewing.
-- Titles added in Milestone 2 stay in memory for the current browser session only. Nothing is written to localStorage, cookies or any other browser storage, and nothing is sent anywhere except the search queries to this site's own `/api` routes (which forward them to TMDB and TVMaze).
-- My real library will sit behind sign-in (Milestone 3), with row-level security so nobody else can read it.
-- No secrets are committed. `.env*` files are git-ignored except the placeholder `.env.example`. The TMDB key is read only on the server and never reaches the browser.
+- The public shelf is **sample demo data**; its ratings, notes and dates are invented. It is never written to any account.
+- Signed in, your library lives in your Supabase account, protected by row-level security (design above). The browser keeps only the Supabase session token and nothing from your library.
+- Search queries go to this site's own `/api` routes, which forward them to TMDB and TVMaze.
+- Whether RLS actually isolates accounts on the deployed site is **to be confirmed by the live privacy test**; until it passes I make no such claim.
+- No secrets are committed. `.env*` files are git-ignored except the placeholder `.env.example`. The TMDB key is server-only; the Supabase anon key is public by design and safe only because of RLS.

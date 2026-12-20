@@ -12,16 +12,39 @@ import {
 } from "@/lib/library";
 import { TitleCard } from "./TitleCard";
 import { DetailModal } from "./DetailModal";
+import { ghostButtonClass, primaryButtonClass } from "./form-bits";
+import type { LibraryActions, LibraryStatus } from "./useLibrary";
 
 interface LibraryProps {
   titles: Title[];
   seasons: Season[];
+  /** "demo": the labeled sample shelf (read-only). "cloud": the signed-in user's own library. */
+  mode?: "demo" | "cloud";
+  /** Loading state of the cloud library (ignored in demo mode). */
+  status?: LibraryStatus;
+  error?: string | null;
+  onRetry?: () => void;
+  /** Present only for the cloud library; enables edit / delete / season changes. */
+  actions?: LibraryActions;
+  pendingSeasonIds?: ReadonlySet<string>;
+  /** Used by the empty state's button. */
+  onAddClick?: () => void;
 }
 
 const TABS = Object.keys(TAB_LABELS) as LibraryTab[];
 const SORTS = Object.keys(SORT_LABELS) as SortKey[];
 
-export function Library({ titles, seasons }: LibraryProps) {
+export function Library({
+  titles,
+  seasons,
+  mode = "demo",
+  status = "ready",
+  error = null,
+  onRetry,
+  actions,
+  pendingSeasonIds,
+  onAddClick,
+}: LibraryProps) {
   const [tab, setTab] = useState<LibraryTab>("all");
   const [genre, setGenre] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -40,6 +63,39 @@ export function Library({ titles, seasons }: LibraryProps) {
 
   const openTitle = openId ? titles.find((t) => t.id === openId) ?? null : null;
   const closeDetail = useCallback(() => setOpenId(null), []);
+
+  if (mode === "cloud" && (status === "idle" || status === "loading")) {
+    return <LibrarySkeleton />;
+  }
+  if (mode === "cloud" && status === "error") {
+    return (
+      <section aria-label="Library" className="rounded-3xl bg-surface p-10 text-center">
+        <p role="alert" className="text-ink">
+          {error ?? "Couldn't load your library."}
+        </p>
+        {onRetry && (
+          <button type="button" onClick={onRetry} className={`${ghostButtonClass} mt-4`}>
+            Try again
+          </button>
+        )}
+      </section>
+    );
+  }
+  if (mode === "cloud" && titles.length === 0) {
+    return (
+      <section aria-label="Library" className="rounded-3xl bg-surface px-6 py-14 text-center">
+        <p className="text-lg font-medium text-ink">Your library is empty — for now.</p>
+        <p className="mx-auto mt-2 max-w-md text-sm text-mauve">
+          Search for a movie or TV show and add it, or bring a list over with Import JSON.
+        </p>
+        {onAddClick && (
+          <button type="button" onClick={onAddClick} className={`${primaryButtonClass} mt-5`}>
+            Add a title
+          </button>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Library" className="flex flex-col gap-5">
@@ -152,9 +208,30 @@ export function Library({ titles, seasons }: LibraryProps) {
         <DetailModal
           title={openTitle}
           seasons={seasonsForTitle(seasons, openTitle.id)}
+          actions={actions}
+          pendingSeasonIds={pendingSeasonIds}
           onClose={closeDetail}
         />
       )}
+    </section>
+  );
+}
+
+function LibrarySkeleton() {
+  return (
+    <section aria-label="Library" aria-busy="true" className="flex flex-col gap-5">
+      <p role="status" className="text-sm text-mauve">
+        Loading your library…
+      </p>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <li key={i} className="animate-pulse rounded-3xl bg-surface p-2.5">
+            <div className="aspect-[2/3] w-full rounded-2xl bg-surface-2" />
+            <div className="mt-3 h-3 w-2/3 rounded-full bg-surface-2" />
+            <div className="mt-2 h-3 w-1/3 rounded-full bg-surface-2" />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
