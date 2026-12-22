@@ -50,6 +50,8 @@ export interface ImportEntry {
   externalSource: ExternalSource;
   externalId: string | null;
   seasons: ImportSeason[];
+  /** Not part of the import file format: filled in only by poster/detail matching. */
+  summary?: string;
 }
 
 export type EntryValidation = { ok: true; entry: ImportEntry } | { ok: false; reason: string };
@@ -318,7 +320,7 @@ export function importEntryToNew(entry: ImportEntry): NewEntry {
     kind: entry.kind,
     year: entry.year,
     posterUrl: entry.posterUrl,
-    summary: "",
+    summary: entry.summary ?? "",
     genres: entry.genres,
     status: entry.status,
     verdict: entry.verdict,

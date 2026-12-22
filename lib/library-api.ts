@@ -13,6 +13,7 @@ import {
   rowToSeason,
   rowToTitle,
   seasonPatchToRow,
+  metadataToRow,
   seasonToInsertRow,
   titlePatchToRow,
   titleToInsertRow,
@@ -20,6 +21,7 @@ import {
   type ErrorLike,
   type SeasonPatch,
   type SeasonRow,
+  type TitleMetadata,
   type TitlePatch,
   type TitleRow,
 } from "./db";
@@ -196,4 +198,31 @@ export function deleteSeasonRow(db: Db, id: string): Promise<Result<null>> {
     if (error) return fail(error, "Couldn't remove that season.");
     return ok(null);
   }, "Couldn't remove that season.");
+}
+
+/** Save TMDB / TVMaze details onto an existing title (status, verdict, rating, notes are not touched). */
+export function updateTitleMetadata(db: Db, id: string, meta: TitleMetadata): Promise<Result<Title>> {
+  return guard(async () => {
+    const { data, error } = await db
+      .from("titles")
+      .update(metadataToRow(meta))
+      .eq("id", id)
+      .select()
+      .single();
+    if (error) return fail(error, "Couldn't save the matched details.");
+    return ok(rowToTitle(data as TitleRow));
+  }, "Couldn't save the matched details.");
+}
+
+/** Re-read one title's seasons (used to show the true state after a partly failed multi-season save). */
+export function fetchSeasonsForTitle(db: Db, titleId: string): Promise<Result<Season[]>> {
+  return guard(async () => {
+    const { data, error } = await db
+      .from("seasons")
+      .select("*")
+      .eq("title_id", titleId)
+      .order("season_number", { ascending: true });
+    if (error) return fail(error, "Couldn't reload this show's seasons.");
+    return ok(((data ?? []) as SeasonRow[]).map(rowToSeason));
+  }, "Couldn't reload this show's seasons.");
 }

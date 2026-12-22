@@ -1,5 +1,5 @@
 import type { Season, Title } from "@/lib/types";
-import { seasonProgressLine } from "@/lib/library";
+import { seasonsPositionLabel } from "@/lib/position";
 import { Poster } from "./Poster";
 import type { WatchStatus } from "@/lib/types";
 import { QuickStatusButtons } from "./QuickStatus";
@@ -15,7 +15,7 @@ interface TitleCardProps {
 }
 
 export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = false }: TitleCardProps) {
-  const progress = title.kind === "tv" ? seasonProgressLine(seasons) : null;
+  const progress = title.kind === "tv" ? seasonsPositionLabel(seasons) : null;
 
   return (
     <div className="group flex h-full flex-col rounded-3xl bg-surface p-2.5 transition hover:-translate-y-0.5 hover:bg-surface-2">

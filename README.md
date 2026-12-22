@@ -11,6 +11,8 @@ A personal tracker for movies and TV shows: search real catalogs, save a private
 > - **Accounts and privacy** (email/password auth, Postgres row-level security) — verified live on December 19, 2026 with a two-account privacy test: isolation in both directions, and CRUD, import and delete persisting across reloads. That test ran after fixing missing table grants (see *Interesting problems*).
 > - **Milestone 4** (export, season tools, Want to Watch shortcuts) — verified live on December 22, 2026: JSON and CSV export contents checked, Want to Watch transitions with Next up clearing, and season refresh from TVMaze.
 >
+> - **Milestone 6** (match posters and details on import, "Find poster and details", exact season position "I'm at…") — **built, not verified live.** Unit-tested and builds clean; matching against the real TMDB/TVMaze and the Supabase writes have not been exercised yet.
+>
 > **Not verified:** password-reset email delivery (implemented, never exercised end to end); re-importing an exported file back into the *same* account on the live site (covered by unit round-trip tests only); and real-phone layout (checked in a 390px browser window only).
 
 ## Screenshots
@@ -36,6 +38,8 @@ Demo data only; no real library is shown. Posters appear as designed fallback ti
 **Milestone 3 — accounts and a real library.** Email/password sign up and sign in; the library is saved straight to Postgres and only you can read it. Edit, delete, season progress, and Import JSON. If a TV title's seasons fail to save, the half-created title is removed.
 
 **Milestone 4 — daily use.** Export JSON (same shape Import accepts) and CSV; season shortcuts (mark complete / not started, add or remove a season, refresh from TVMaze); one-tap Start watching and Mark watched; phone polish.
+
+**Milestone 6 — import enrichment and exact position.** Import JSON can match each manual title against TMDB/TVMaze and add the poster, year, genres, summary and seasons, keeping your status, verdict, rating, notes and dates. A manual title has a one-off **Find poster and details** button. For a TV show, **I'm at…** sets your exact place (season + last finished episode); the card and detail view show "At S2 E5 · next: S2 E6", "Finished" or "Not started".
 
 ## Architecture
 
@@ -138,6 +142,8 @@ Import JSON (signed in) accepts an array of up to 500 entries / 2 MB, and Export
 
 - Required: `title`, `kind` (`movie` | `tv`), `status` (`watched` | `watching` | `want-to-watch`). Verdicts are `favorite`, `liked` or `didnt-like`. `externalSource` defaults to `manual`; `tmdb` / `tvmaze` entries need an `externalId` and a matching kind. Poster URLs must be https on TMDB, TVMaze or Wikimedia.
 - Invalid entries are skipped, duplicates are skipped (same source + id, or exact title + year + kind for manual titles), and the result reads "Imported N, skipped M". Other formats are not guessed.
+- **Match posters and details automatically** (checkbox in the import preview, on by default; applies to manual entries and entries without a poster). Each title is searched one after another through this site's own `/api/search` (the TMDB token never reaches the browser), with "Matching 12 of 58" and a Cancel button; nothing is written until the end. The rule is deliberately conservative: a match is applied automatically only if the **top** search result has exactly the same title (case and accents ignored), the **same kind** (movie / TV), and the same year if your entry has one. Anything else with results goes to a review list showing up to four candidates (poster, title, year, Movie / TV label) where you pick one or keep the title manual; no results or an unavailable source leaves it manual with a note. A match fills poster, year, genres, summary and source/id; your status, verdict, rating, notes, dateWatched and Next up are kept, and genres or seasons written in the file win over the match. Matched TV shows get their seasons from TVMaze: a `watched` show has every season complete, `watching` and `want-to-watch` start at 0 (set the exact place with **I'm at…**). A match already in your library is skipped as a duplicate. The summary reads "Imported N (M matched with posters, K kept manual, S skipped as duplicates, I invalid)."
+- **Find poster and details** (detail view of a manual title): the same search for one title, restricted to its own kind, updating it in place.
 - **Export CSV** has one row per title: `title, kind, year, status, verdict, rating, genres, dateWatched, nextUp, notes, seasons` (seasons like `S1 9/9, S2 4/10`). It starts with a UTF-8 byte-order mark for Excel, and text cells beginning with `=`, `+`, `-` or `@` get a leading apostrophe so spreadsheets don't run them as formulas.
 - Exports are built in the browser from the already-loaded library. A title's `summary` and poster credit line aren't part of the format and aren't exported. The demo has no export.
 
@@ -191,11 +197,12 @@ npm run lint
 npm run build
 ```
 
-**179 tests in 11 files**, all unit tests with no network or database:
+**217 tests in 13 files**, all unit tests with no network or database:
 
 - `search.test.ts`, `api-routes.test.ts`, `tmdb-auth.test.ts` — both sources' mapping, genres, dedupe, ranking and prominence (including the Dirty Dancing, Severance and The Bear cases), per-source outcomes, partial failure, the route handlers with the network mocked, credential selection.
 - `db.test.ts`, `library-api.test.ts`, `library.test.ts` — row ↔ app mapping, edit normalization, season stepper and shortcuts, Next up clearing, error classification, the data layer against a fake client (including add-with-rollback), stats, filters, search and sorts on database-shaped rows.
 - `import.test.ts`, `export.test.ts`, `seasons.test.ts`, `add-title.test.ts` — import validation and duplicate planning, export JSON round-tripping through the import validator, CSV quoting, the TVMaze season-refresh merge, building titles from results.
+- `enrich.test.ts`, `position.test.ts` — the matching rule (exact + same kind auto-accepts; same title of the other kind, a year mismatch, or a non-top exact match goes to review; no results stays manual), field preservation, season completion for watched series, duplicate-after-match skipping, cancel and failure handling, the summary text; and exact season position (earlier seasons complete, chosen season partial, later seasons reset, verdicts and notes untouched, unannounced totals, finished / not started, derived labels across a season boundary).
 - `schema.test.ts` — checks that `schema.sql` keeps the grant and revoke lines and grants nothing to `anon`.
 
 Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19, trimmed) and **hand-built TMDB responses** in TMDB's documented shape (see `tests/fixtures/README.md`).
@@ -217,4 +224,5 @@ What unit tests can't show, and was checked by hand on the live site instead: re
 - **Poster URLs are not copied to storage.** If an image host changes or removes a file, that poster falls back to the generated tile.
 - **No offline writes.** Every change goes straight to the database; with no connection, saves fail with a message and the old values stay.
 - Export omits a title's summary, and re-importing into a library that already has a title skips it by design.
+- **Milestone 6 is built, not verified live.** The multi-season "I'm at…" save is one update per season, not a single database transaction; if one fails, the app re-reads the seasons and shows what is actually saved. For earlier seasons with no announced episode count, the season is marked watched and its episode count is left as it was.
 - Real-phone layout is checked only in a 390px browser window.

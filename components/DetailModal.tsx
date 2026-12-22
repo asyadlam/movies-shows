@@ -4,11 +4,13 @@ import { useState } from "react";
 import type { Season, Title, WatchStatus } from "@/lib/types";
 import { editsForStatus, editsFromTitle, localDateIso, type TitleEdits } from "@/lib/db";
 import { formatDate, STATUS_LABELS } from "@/lib/library";
+import { seasonsPositionLabel } from "@/lib/position";
 import { Poster } from "./Poster";
 import { Sheet } from "./Sheet";
 import { GenreChip, KindLabel, NextUpPin, StarRating, VerdictBadge } from "./badges";
 import { ghostButtonClass, Notice, primaryButtonClass } from "./form-bits";
 import { TitleFields } from "./TitleFields";
+import { EnrichPanel } from "./EnrichPanel";
 import { QuickStatusButtons } from "./QuickStatus";
 import { SeasonsSection } from "./SeasonsSection";
 import type { LibraryActions } from "./useLibrary";
@@ -36,6 +38,8 @@ export function DetailModal({ title, seasons, actions, pendingSeasonIds, onClose
   const [draft, setDraft] = useState<TitleEdits>(() => editsFromTitle(title));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const position = title.kind === "tv" ? seasonsPositionLabel(seasons) : null;
 
   const startEdit = () => {
     setDraft(editsFromTitle(title));
@@ -139,6 +143,12 @@ export function DetailModal({ title, seasons, actions, pendingSeasonIds, onClose
                 <StarRating rating={title.rating} size="md" />
               </div>
 
+              {position && (
+                <p className="text-base font-semibold text-lavender" data-testid="position-label">
+                  {position}
+                </p>
+              )}
+
               <div className="flex flex-wrap gap-1.5">
                 {title.genres.map((g) => (
                   <GenreChip key={g} genre={g} />
@@ -204,6 +214,11 @@ export function DetailModal({ title, seasons, actions, pendingSeasonIds, onClose
                 </div>
               )}
 
+              {actions && mode === "view" && title.externalSource === "manual" && (
+                <EnrichPanel title={title} actions={actions} onDone={setInfo} />
+              )}
+
+              {info && mode === "view" && <Notice tone="info">{info}</Notice>}
               {error && mode === "view" && <Notice>{error}</Notice>}
             </>
           )}

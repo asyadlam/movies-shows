@@ -71,3 +71,16 @@ export function DemoBadge() {
     </span>
   );
 }
+
+/** Prominent Movie / TV series pill (same look as the search results). */
+export function KindPill({ kind }: { kind: TitleKind }) {
+  return kind === "movie" ? (
+    <span className="rounded-md bg-lavender px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-plum">
+      Movie
+    </span>
+  ) : (
+    <span className="rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-lavender ring-1 ring-inset ring-lavender/70">
+      TV series
+    </span>
+  );
+}

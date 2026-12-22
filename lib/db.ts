@@ -206,6 +206,36 @@ export function titlePatchToRow(patch: TitlePatch) {
 }
 
 // ---------------------------------------------------------------------------
+// Matching a title to TMDB / TVMaze (metadata only; status, verdict, notes untouched)
+// ---------------------------------------------------------------------------
+
+export interface TitleMetadata {
+  externalSource: ExternalSource;
+  externalId: string | null;
+  posterUrl: string | null;
+  posterSource: string | null;
+  year: number | null;
+  genres: string[];
+  summary: string;
+}
+
+export function metadataToRow(meta: TitleMetadata) {
+  return {
+    external_source: meta.externalSource,
+    external_id: meta.externalSource === "manual" ? null : meta.externalId,
+    poster_url: meta.posterUrl,
+    poster_source: meta.posterSource,
+    year: meta.year,
+    genres: meta.genres,
+    summary: meta.summary.trim() === "" ? null : meta.summary,
+  };
+}
+
+export function applyMetadata(title: Title, meta: TitleMetadata): Title {
+  return { ...title, ...meta };
+}
+
+// ---------------------------------------------------------------------------
 // Season changes
 // ---------------------------------------------------------------------------
 

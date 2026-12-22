@@ -13,6 +13,7 @@ import {
 import { seasonPercent, VERDICT_LABELS } from "@/lib/library";
 import { parseSeasonInput } from "@/lib/seasons";
 import { VerdictBadge } from "./badges";
+import { PositionPanel } from "./PositionPanel";
 import { ghostButtonClass, inputClass, Notice, primaryButtonClass } from "./form-bits";
 import type { LibraryActions } from "./useLibrary";
 
@@ -82,6 +83,8 @@ export function SeasonsSection({ title, seasons, actions, pendingSeasonIds }: Se
           )}
         </div>
       )}
+
+      {actions && seasons.length > 0 && <PositionPanel title={title} seasons={seasons} actions={actions} />}
 
       {actions && adding && (
         <AddSeasonForm
@@ -205,6 +208,7 @@ function SeasonRow({
   const [error, setError] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showEpisodes, setShowEpisodes] = useState(false);
   const [removing, setRemoving] = useState(false);
   const noteText = noteDraft ?? season.note ?? "";
 
@@ -327,7 +331,49 @@ function SeasonRow({
             </label>
           </div>
 
+          {showEpisodes && season.episodesTotal != null && (
+            <div
+              role="group"
+              aria-label={`Season ${season.seasonNumber} episodes`}
+              className="grid grid-cols-6 gap-1.5 sm:grid-cols-10"
+            >
+              {Array.from({ length: season.episodesTotal }, (_, i) => i + 1).map((n) => {
+                const done = n <= season.episodesWatched;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={pending}
+                    aria-pressed={done}
+                    aria-label={`Season ${season.seasonNumber} episode ${n}`}
+                    onClick={() =>
+                      // Tapping the last finished episode again steps back one.
+                      void run(
+                        stepEpisodes(season, (n === season.episodesWatched ? n - 1 : n) - season.episodesWatched),
+                      )
+                    }
+                    className={`min-h-10 rounded-xl text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-lavender disabled:opacity-50 sm:min-h-8 ${
+                      done ? "bg-lavender text-plum" : "bg-surface text-mauve hover:text-ink"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2">
+            {season.episodesTotal != null && season.episodesTotal > 0 && season.episodesTotal <= 60 && (
+              <button
+                type="button"
+                aria-expanded={showEpisodes}
+                onClick={() => setShowEpisodes((v) => !v)}
+                className={softPill}
+              >
+                {showEpisodes ? "Hide episodes" : "Pick episode"}
+              </button>
+            )}
             {!isComplete && (
               <button
                 type="button"
