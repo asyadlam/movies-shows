@@ -50,7 +50,15 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
 
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [openAddAfterSignIn, setOpenAddAfterSignIn] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  // Banner text belongs to the account (or the demo) it was shown for; it is dropped on any switch.
+  const accountKey = auth.state.status === "signed-in" ? auth.state.userId : "demo";
+  const [toastState, setToastState] = useState<{ text: string; key: string } | null>(null);
+  if (toastState && toastState.key !== accountKey) setToastState(null);
+  const toast = toastState?.text ?? null;
+  const setToast = useCallback(
+    (text: string | null) => setToastState(text === null ? null : { text, key: accountKey }),
+    [accountKey],
+  );
 
   const titles = signedIn ? cloud.titles : initialTitles;
   const seasons = signedIn ? cloud.seasons : initialSeasons;
@@ -99,7 +107,7 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
       }
       return result;
     },
-    [addTitle],
+    [addTitle, setToast],
   );
 
   // Client-side only, from the already-loaded library; nothing is sent anywhere.
@@ -244,6 +252,7 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
 
       {signedIn ? (
         <Library
+          key={accountKey}
           mode="cloud"
           titles={cloud.titles}
           seasons={cloud.seasons}
@@ -255,7 +264,7 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
           onAddClick={requestAdd}
         />
       ) : (
-        <Library titles={initialTitles} seasons={initialSeasons} mode="demo" />
+        <Library key={accountKey} titles={initialTitles} seasons={initialSeasons} mode="demo" />
       )}
 
       {overlay === "add" && signedIn && (
