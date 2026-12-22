@@ -4,6 +4,11 @@ import {
   applyTitlePatch,
   classifyDbError,
   clampEpisodes,
+  editsForStatus,
+  localDateIso,
+  markSeasonComplete,
+  markSeasonNotStarted,
+  nextSeasonNumber,
   editsFromTitle,
   isAuthExpiredError,
   isDuplicateError,
@@ -324,5 +329,85 @@ describe("error classification (duplicate-error mapping)", () => {
     const failure = classifyDbError({ code: "XX000", message: "relation \"public.titles\" does not exist" }, "Couldn't save.");
     expect(failure).toEqual({ kind: "other", message: "Couldn't save." });
     expect(JSON.stringify(failure)).not.toContain("relation");
+  });
+});
+
+describe("season shortcuts", () => {
+  const season = (over: Partial<Season> = {}): Season => ({
+    id: "s",
+    titleId: "t",
+    seasonNumber: 2,
+    episodesTotal: 10,
+    episodesWatched: 4,
+    watched: false,
+    verdict: "liked",
+    note: "keep me",
+    ...over,
+  });
+
+  it("mark complete fills progress to the total and sets the flag", () => {
+    expect(markSeasonComplete(season())).toEqual({ watched: true, episodesWatched: 10 });
+    expect(applySeasonPatch(season(), markSeasonComplete(season()))).toMatchObject({
+      episodesWatched: 10,
+      watched: true,
+      verdict: "liked",
+      note: "keep me",
+    });
+  });
+  it("mark complete with an unknown total only sets the flag", () => {
+    expect(markSeasonComplete(season({ episodesTotal: null }))).toEqual({ watched: true });
+  });
+  it("mark not started zeroes progress, clears the flag, keeps verdict and note", () => {
+    const patch = markSeasonNotStarted();
+    expect(patch).toEqual({ episodesWatched: 0, watched: false });
+    expect(applySeasonPatch(season({ watched: true, episodesWatched: 10 }), patch)).toMatchObject({
+      episodesWatched: 0,
+      watched: false,
+      verdict: "liked",
+      note: "keep me",
+    });
+  });
+  it("saves a refreshed episode total as a single column", () => {
+    expect(seasonPatchToRow({ episodesTotal: 12 })).toEqual({ episodes_total: 12 });
+  });
+  it("picks the next season number", () => {
+    expect(nextSeasonNumber([])).toBe(1);
+    expect(nextSeasonNumber([{ seasonNumber: 1 }, { seasonNumber: 3 }])).toBe(4);
+  });
+});
+
+describe("quick status changes", () => {
+  const want: Title = {
+    ...rowToTitle(titleRow),
+    status: "want-to-watch",
+    nextUp: true,
+    dateWatched: null,
+    rating: 4,
+    notes: "n",
+  };
+
+  it("Start watching leaves Want to Watch and clears Next up", () => {
+    const edits = editsForStatus(want, "watching", "2026-12-22");
+    expect(edits).toMatchObject({ status: "watching", nextUp: false, dateWatched: null, rating: 4, notes: "n" });
+    expect(normalizeEdits(edits).nextUp).toBe(false);
+  });
+  it("Mark watched defaults the date to today and clears Next up", () => {
+    expect(editsForStatus(want, "watched", "2026-12-22")).toMatchObject({
+      status: "watched",
+      nextUp: false,
+      dateWatched: "2026-12-22",
+    });
+  });
+  it("Mark watched keeps an existing date", () => {
+    const edits = editsForStatus({ ...want, status: "watching", dateWatched: "2025-01-02" }, "watched", "2026-12-22");
+    expect(edits.dateWatched).toBe("2025-01-02");
+  });
+  it("editing the status in the form also clears Next up and the date for non-watched", () => {
+    const edits = { ...editsFromTitle(want), status: "watched" as const };
+    expect(normalizeEdits(edits).nextUp).toBe(false);
+    expect(normalizeEdits({ ...editsFromTitle(want), status: "want-to-watch" as const, nextUp: true }).nextUp).toBe(true);
+  });
+  it("formats the local date as YYYY-MM-DD", () => {
+    expect(localDateIso(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });

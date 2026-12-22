@@ -2,10 +2,10 @@
 
 A personal website for tracking the movies and TV shows I've watched and want to watch: verdicts, star ratings, notes, and per-season progress for TV.
 
-> **Current status: Milestone 3 is live and verified; Milestone 2 (search) is live on Vercel.**
-> Accounts and a real cloud-saved library (Supabase email + password sign-in, Postgres tables, row-level security, JSON import) are built and unit-tested. The live two-account privacy test **passed on December 19, 2026** (after the table-grants fix described below): each account saw only its own titles in both directions, and CRUD, import and delete persisted across reloads. Everything beyond that test (for example password reset) is implemented but not separately verified live.
+> **Current status: Milestone 4 is built; Milestones 2 and 3 are live and verified.**
+> Milestone 4 (export, season tools, Want to Watch shortcuts, two new stats, phone polish) is implemented and unit-tested, but **has not yet been verified live** — I'll treat it as verified only after a live check on the deployed site. For the earlier milestones: search was verified on December 19, 2026, and the live two-account privacy test also **passed on December 19, 2026** (after the table-grants fix described below): each account saw only its own titles in both directions, and CRUD, import and delete persisted across reloads. Anything beyond those checks (for example password reset) is implemented but not separately verified live.
 >
-> Signed out, the site is the public **demo** (clearly labeled sample data; search is open, saving asks you to sign in). Signed in, you see only your own library, loaded from and saved straight to the database. Demo data is never written to any account.
+> Signed out, the site is the public **demo** (clearly labeled sample data; search is open, saving asks you to sign in; there is no export). Signed in, you see only your own library, loaded from and saved straight to the database. Demo data is never written to any account.
 
 ## Stack
 
@@ -40,6 +40,17 @@ A personal website for tracking the movies and TV shows I've watched and want to
 - **Real CRUD:** add (from search or manually; TV seasons pre-filled), edit from the detail view (optimistic, reverts with an error if the save fails), season progress (stepper, watched toggle, per-season verdict and note), and delete behind a confirmation. If a TV title's seasons fail to save, the just-created title is removed so nothing half-saved remains. A duplicate (same source + id) shows the same "In your library" state.
 - **Import JSON** (signed in): see the format below.
 
+**Milestone 4 — a library for daily use**
+- **Export** (signed in): **Export JSON** downloads your whole library in the same shape Import JSON accepts (title, kind, year, status, verdict, rating, genres, notes, dateWatched, nextUp, posterUrl, externalSource, externalId, and a `seasons` list for TV), so export then import into an empty account reproduces titles, seasons, verdicts, ratings, notes and Next up. **Export CSV** gives one row per title (`title, kind, year, status, verdict, rating, genres, dateWatched, nextUp, notes, seasons`, with seasons summarized like `S1 9/9, S2 4/10`). Files are named like `movies-shows-export-2026-12-22.json`, built in the browser from the library that is already loaded; there is no server route. The demo has no export.
+- **Seasons:** "Mark season complete" / "Mark season not started" next to the stepper, **Add a season** (next number by default, optional episode total) and **Remove season** (with confirmation) for shows whose TVMaze data is incomplete, and **Refresh seasons from TVMaze** for TVMaze-sourced shows. A refresh adds missing seasons and updates changed episode totals and reports what changed ("Added Season 4", "Season 3 now has 10 episodes", or "Already up to date"); it never deletes a season and never touches progress, verdicts or notes.
+- **Want to Watch:** one-tap **Start watching** and **Mark watched** on the card and in the detail view. Marking watched fills today's date if none is set, and any title leaving Want to Watch loses its Next up flag.
+- **Stats:** two new tiles — average star rating (rated titles only) and titles watched this year (by date watched).
+- **Phone polish:** larger tap targets for season controls, genre chips and card buttons.
+
+### Export format notes
+- JSON round-trips through Import JSON. A title's `summary` and the poster credit line are not part of the import format, so they are not exported (a re-imported title gets its poster credit from its source). Import's duplicate rules still apply: re-importing into a library that already has the titles skips them.
+- CSV starts with a UTF-8 byte-order mark so Excel reads accents correctly. Text cells that begin with `=`, `+`, `-` or `@` get a leading apostrophe so spreadsheets don't run them as formulas.
+
 ## Architecture
 
 ```
@@ -50,7 +61,8 @@ app/
   api/shows/[id]/seasons/route.ts   GET /api/shows/<tvmazeId>/seasons (server only)
 components/
   TrackerApp.tsx     Demo vs signed-in modes, header, "Add a title", stats, library
-  useAuth.ts, useLibrary.ts   Session state; library loading + optimistic mutations
+  useAuth.ts, useLibrary.ts   Session state; library loading + optimistic mutations (incl. season tools)
+  SeasonsSection.tsx, QuickStatus.tsx, download.ts   Season list + controls, status shortcuts, file download
   AuthModal.tsx, ImportModal.tsx, TitleFields.tsx, form-bits.tsx
   Library.tsx        Tabs, search, sort, genre chips, grid
   TitleCard.tsx, DetailModal.tsx, Poster.tsx, StatsStrip.tsx, badges.tsx
@@ -62,6 +74,7 @@ components/
 supabase/schema.sql                 Tables, indexes, RLS policies, updated_at trigger (run once)
 lib/
   supabase.ts, library-api.ts, db.ts, import.ts, auth-errors.ts   Client, queries, row mapping, import
+  export.ts, seasons.ts   JSON / CSV export; TVMaze season-refresh merge
   types.ts           Title and Season types (mirror the planned database schema)
   demo-data.ts       The 11 demo titles and their seasons (sample data)
   library.ts         Pure helpers: stats, filtering, searching, sorting, progress lines
@@ -181,7 +194,10 @@ Without a TMDB key everything still runs: TV search works and movie search repor
 - `search.test.ts` — TMDB mapping (w500 poster URLs, `poster_path: null`, missing `release_date`, adult and untitled results dropped), genre id → name resolution (`Science Fiction` → `Sci-Fi`, unmapped names kept, the built-in fallback when the genre list is unavailable), TVMaze mapping, dedupe (never across kinds, never distinct same-source ids), ranking, prominence ordering inside the exact-match tier (Severance and The Bear: series first; Dirty Dancing: movie first; missing-signal fallback), the 12-result cap, the **Dirty Dancing case** (1987 TMDB movie + 1988 TVMaze series both survive with kinds unchanged, rank together at the top, filter by kind), per-source outcomes (ok-with-zero vs failed vs not-configured), partial failure, query validation and seasons pre-fill.
 - `api-routes.test.ts` — the two route handlers with the network layer mocked: 400 for short queries, no-key behaviour (TMDB never called, `partial: true`, `tmdb: not-configured`), TMDB timeout, a zero-result source reported as ok/0, 502 when both fail, Inception 2010 ranked first, and the seasons route's empty / 400 / 404 / 502 paths.
 - `tmdb-auth.test.ts` — credential selection (v4 Bearer preferred, v3 `api_key` fallback, blank = not configured).
-- `db.test.ts` — row ↔ Title/Season mapping, edit normalization, season stepper clamping and toggling, duplicate / expired-session error classification.
+- `db.test.ts` — row ↔ Title/Season mapping, season shortcuts, Next up clearing on status change, edit normalization, season stepper clamping and toggling, duplicate / expired-session error classification.
+- `export.test.ts` — JSON export shape and its round trip through the import validator, CSV cells and rows (notes with commas, quotes and newlines, formula guarding), file names.
+- `seasons.test.ts` — the "Refresh from TVMaze" merge (add missing, update totals, never delete, preserve progress) and the add-a-season input checks.
+- `library.test.ts` — stats (average rating, watched this year), filters, search and sorting on database-shaped rows, progress lines.
 - `import.test.ts` — import validation (required fields, kind vs source, poster hosts, limits), duplicate planning, summary text.
 - `library-api.test.ts` — the data layer against a fake client: add with rollback when seasons fail, duplicate mapping, updates, deletes, never-throw behaviour.
 - `add-title.test.ts` — the "In your library" check, building Titles + Seasons, "Poster: TMDB" credits, and filing API results by their source's kind.
@@ -195,12 +211,13 @@ Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19
 | 1 | Demo shelf: full layout with labeled sample data | ✅ Built and deployed |
 | 2 | Live search: TMDB (movies) + TVMaze (TV), normalized into one result type; add flow | ✅ Live on Vercel; search verified on the deployed site on Dec 19, 2026 |
 | 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security, JSON import | ✅ Live; two-account privacy test passed Dec 19, 2026 |
-| 4 | Export and polish | Planned |
+| 4 | Export, season tools, Want to Watch shortcuts, phone polish | Built and unit-tested; awaiting live check |
 
 ## Privacy
 
 - The public shelf is **sample demo data**; its ratings, notes and dates are invented. It is never written to any account.
 - Signed in, your library lives in your Supabase account, protected by row-level security (design above). The browser keeps only the Supabase session token and nothing from your library.
+- Export files are built in your browser from the library already on screen and saved to your computer; nothing is uploaded.
 - Search queries go to this site's own `/api` routes, which forward them to TMDB and TVMaze.
 - Account isolation was confirmed by a live two-account test on December 19, 2026, in both directions. That is a point-in-time check, so re-run it after any change to `schema.sql`.
 - No secrets are committed. `.env*` files are git-ignored except the placeholder `.env.example`. The TMDB key is server-only; the Supabase anon key is public by design and safe only because of RLS.

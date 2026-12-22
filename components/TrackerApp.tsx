@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { Season, Title } from "@/lib/types";
 import type { SeasonDraft } from "@/lib/search";
 import { computeStats } from "@/lib/library";
+import { localDateIso } from "@/lib/db";
+import { EXPORT_MIME, exportCsv, exportFilename, exportJson, type ExportFormat } from "@/lib/export";
 import type { TitleDraft } from "@/lib/add-title";
 import { DemoBadge } from "./badges";
+import { downloadTextFile } from "./download";
 import { StatsStrip } from "./StatsStrip";
 import { Library } from "./Library";
 import { AddTitleModal } from "./AddTitleModal";
@@ -23,6 +26,8 @@ interface TrackerAppProps {
 }
 
 const SIGN_IN_PROMPT = "Sign in to save titles to your library";
+
+const noopSubscribe = () => () => {};
 
 type Overlay = null | "add" | "add-gated" | "import" | "auth" | "unconfigured";
 
@@ -49,7 +54,14 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
 
   const titles = signedIn ? cloud.titles : initialTitles;
   const seasons = signedIn ? cloud.seasons : initialSeasons;
-  const stats = useMemo(() => computeStats(titles, seasons), [titles, seasons]);
+  // The current year is only known on the client (the page is prerendered), so the
+  // "Watched this year" stat shows a dash until then.
+  const thisYear = useSyncExternalStore(
+    noopSubscribe,
+    () => new Date().getFullYear(),
+    () => null,
+  );
+  const stats = useMemo(() => computeStats(titles, seasons, thisYear), [titles, seasons, thisYear]);
   const closeOverlay = useCallback(() => setOverlay(null), []);
   const closeAuth = useCallback(() => setOverlay((o) => (o === "auth" ? null : o)), []);
   const { addTitle } = cloud;
@@ -90,6 +102,15 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
     [addTitle],
   );
 
+  // Client-side only, from the already-loaded library; nothing is sent anywhere.
+  const exportLibrary = (format: ExportFormat) => {
+    const text = format === "json" ? exportJson(cloud.titles, cloud.seasons) : exportCsv(cloud.titles, cloud.seasons);
+    downloadTextFile(exportFilename(localDateIso(), format), EXPORT_MIME[format], text);
+    const n = cloud.titles.length;
+    setToast(`Exported ${n} ${n === 1 ? "title" : "titles"} as ${format.toUpperCase()}.`);
+  };
+  const canExport = cloud.status === "ready" && cloud.titles.length > 0;
+
   const onSignedIn = () => {
     if (openAddAfterSignIn) setOverlay("add");
     setOpenAddAfterSignIn(false);
@@ -113,6 +134,22 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
                 </span>
                 <button type="button" onClick={() => setOverlay("import")} className={ghostButtonClass}>
                   Import JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportLibrary("json")}
+                  disabled={!canExport}
+                  className={ghostButtonClass}
+                >
+                  Export JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportLibrary("csv")}
+                  disabled={!canExport}
+                  className={ghostButtonClass}
+                >
+                  Export CSV
                 </button>
                 <button type="button" onClick={() => void auth.signOut()} className={ghostButtonClass}>
                   Sign out

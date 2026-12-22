@@ -1,22 +1,28 @@
 import type { Season, Title } from "@/lib/types";
 import { seasonProgressLine } from "@/lib/library";
 import { Poster } from "./Poster";
+import type { WatchStatus } from "@/lib/types";
+import { QuickStatusButtons } from "./QuickStatus";
 import { GenreChip, KindLabel, NextUpPin, StarRating, StatusLabel, VerdictBadge } from "./badges";
 
 interface TitleCardProps {
   title: Title;
   seasons: Season[];
   onOpen: (id: string) => void;
+  /** Signed in only: enables the one-tap status buttons under the card. */
+  onQuickStatus?: (title: Title, next: WatchStatus) => void;
+  quickBusy?: boolean;
 }
 
-export function TitleCard({ title, seasons, onOpen }: TitleCardProps) {
+export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = false }: TitleCardProps) {
   const progress = title.kind === "tv" ? seasonProgressLine(seasons) : null;
 
   return (
+    <div className="group flex h-full flex-col rounded-3xl bg-surface p-2.5 transition hover:-translate-y-0.5 hover:bg-surface-2">
     <button
       type="button"
       onClick={() => onOpen(title.id)}
-      className="group flex h-full w-full flex-col rounded-3xl bg-surface p-2.5 text-left transition hover:-translate-y-0.5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
+      className="flex w-full flex-1 flex-col rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
       aria-label={`Open details for ${title.title}`}
     >
       <div className="relative">
@@ -51,5 +57,14 @@ export function TitleCard({ title, seasons, onOpen }: TitleCardProps) {
         </div>
       </div>
     </button>
+    {onQuickStatus && title.status !== "watched" && (
+      <QuickStatusButtons
+        status={title.status}
+        busy={quickBusy}
+        onChange={(next) => onQuickStatus(title, next)}
+        className="flex-col px-1.5 pb-1 pt-2"
+      />
+    )}
+    </div>
   );
 }

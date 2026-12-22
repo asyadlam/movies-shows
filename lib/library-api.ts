@@ -163,3 +163,37 @@ export function deleteTitleRow(db: Db, id: string): Promise<Result<null>> {
     return ok(null);
   }, "Couldn't delete this title.");
 }
+
+/** Add seasons to an existing title (manual add, or "Refresh from TVMaze"). */
+export function insertSeasonRows(
+  db: Db,
+  titleId: string,
+  seasons: Omit<Season, "id" | "titleId">[],
+): Promise<Result<Season[]>> {
+  return guard(async () => {
+    const { data, error } = await db
+      .from("seasons")
+      .insert(seasons.map((s) => seasonToInsertRow(s, titleId)))
+      .select();
+    if (error) {
+      const failure = classifyDbError(error, "Couldn't add that season.");
+      return {
+        ok: false,
+        failure:
+          failure.kind === "duplicate"
+            ? { kind: "duplicate", message: "That season is already in this show." }
+            : failure,
+      };
+    }
+    return ok(((data ?? []) as SeasonRow[]).map(rowToSeason).sort((a, b) => a.seasonNumber - b.seasonNumber));
+  }, "Couldn't add that season.");
+}
+
+/** Delete one season. The title and its other seasons are untouched. */
+export function deleteSeasonRow(db: Db, id: string): Promise<Result<null>> {
+  return guard(async () => {
+    const { error } = await db.from("seasons").delete().eq("id", id);
+    if (error) return fail(error, "Couldn't remove that season.");
+    return ok(null);
+  }, "Couldn't remove that season.");
+}

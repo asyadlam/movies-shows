@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  deleteSeasonRow,
   deleteTitleRow,
   fetchLibrary,
+  insertSeasonRows,
   insertTitleWithSeasons,
   updateSeasonRow,
   updateTitleRow,
@@ -247,5 +249,57 @@ describe("friendly auth errors", () => {
     expect(signUpLooksLikeExistingAccount(null)).toBe(false);
     expect(isValidEmail("a@b.co")).toBe(true);
     expect(isValidEmail("nope")).toBe(false);
+  });
+});
+
+describe("season add / delete", () => {
+  const seasonRowReply = {
+    id: "s9",
+    title_id: "title-1",
+    season_number: 4,
+    episodes_total: 8,
+    episodes_watched: 0,
+    watched: false,
+    verdict: null,
+    note: null,
+  };
+
+  it("inserts the new season rows for the given title", async () => {
+    const { db, ops } = fakeDb(() => ({ data: [seasonRowReply] }));
+    const result = await insertSeasonRows(db, "title-1", [
+      { seasonNumber: 4, episodesTotal: 8, episodesWatched: 0, watched: false, verdict: null, note: null },
+    ]);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value[0]).toMatchObject({ id: "s9", titleId: "title-1", seasonNumber: 4, episodesTotal: 8 });
+    expect(ops[0]).toMatchObject({ table: "seasons", action: "insert" });
+    expect(ops[0].payload).toEqual([
+      { title_id: "title-1", season_number: 4, episodes_total: 8, episodes_watched: 0, watched: false, verdict: null, note: null },
+    ]);
+  });
+
+  it("maps a duplicate season number to a friendly message", async () => {
+    const { db } = fakeDb(() => ({ error: { code: "23505", message: "duplicate key" } }));
+    const result = await insertSeasonRows(db, "title-1", [
+      { seasonNumber: 4, episodesTotal: null, episodesWatched: 0, watched: false, verdict: null, note: null },
+    ]);
+    expect(result).toEqual({ ok: false, failure: { kind: "duplicate", message: "That season is already in this show." } });
+  });
+
+  it("deletes one season by id and reports failures without throwing", async () => {
+    const good = fakeDb(() => ({ error: null }));
+    expect((await deleteSeasonRow(good.db, "s9")).ok).toBe(true);
+    expect(good.ops[0]).toMatchObject({ table: "seasons", action: "delete", filters: [["id", "s9"]] });
+
+    const bad = fakeDb(() => {
+      throw new Error("network down");
+    });
+    const result = await deleteSeasonRow(bad.db, "s9");
+    expect(result).toMatchObject({ ok: false, failure: { kind: "other", message: "Couldn't remove that season." } });
+  });
+
+  it("refresh-style total updates write only episodes_total", async () => {
+    const { db, ops } = fakeDb(() => ({ data: seasonRowReply }));
+    await updateSeasonRow(db, "s9", { episodesTotal: 12 });
+    expect(ops[0]).toMatchObject({ table: "seasons", action: "update", payload: { episodes_total: 12 } });
   });
 });

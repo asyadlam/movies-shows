@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import type { LibraryTab, Season, SortKey, Title } from "@/lib/types";
+import type { LibraryTab, Season, SortKey, Title, WatchStatus } from "@/lib/types";
+import { editsForStatus, localDateIso } from "@/lib/db";
 import {
   applyLibraryQuery,
   deriveGenres,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/library";
 import { TitleCard } from "./TitleCard";
 import { DetailModal } from "./DetailModal";
-import { ghostButtonClass, primaryButtonClass } from "./form-bits";
+import { ghostButtonClass, Notice, primaryButtonClass } from "./form-bits";
 import type { LibraryActions, LibraryStatus } from "./useLibrary";
 
 interface LibraryProps {
@@ -50,11 +51,35 @@ export function Library({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("recent");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [quickBusy, setQuickBusy] = useState<ReadonlySet<string>>(new Set());
+  const [quickNote, setQuickNote] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   const genres = useMemo(() => deriveGenres(titles), [titles]);
+  // A genre chip disappears when its last title is edited or deleted; don't stay filtered by it.
+  const activeGenre = genre && genres.includes(genre) ? genre : null;
   const visible = useMemo(
-    () => applyLibraryQuery(titles, { tab, genre, query, sort }),
-    [titles, tab, genre, query, sort],
+    () => applyLibraryQuery(titles, { tab, genre: activeGenre, query, sort }),
+    [titles, tab, activeGenre, query, sort],
+  );
+
+  const quickStatus = useCallback(
+    async (title: Title, next: WatchStatus) => {
+      if (!actions) return;
+      setQuickNote(null);
+      setQuickBusy((prev) => new Set(prev).add(title.id));
+      const result = await actions.saveTitle(title.id, editsForStatus(title, next, localDateIso()));
+      setQuickBusy((prev) => {
+        const copy = new Set(prev);
+        copy.delete(title.id);
+        return copy;
+      });
+      setQuickNote(
+        result.ok
+          ? { tone: "info", text: `“${title.title}” is now ${next === "watched" ? "marked as watched" : "in Watching"}.` }
+          : { tone: "error", text: `${result.error} “${title.title}” was not changed.` },
+      );
+    },
+    [actions],
   );
   const tabCounts = useMemo(
     () => Object.fromEntries(TABS.map((t) => [t, filterByTab(titles, t).length])) as Record<LibraryTab, number>,
@@ -168,23 +193,44 @@ export function Library({
 
       {/* Genre chips */}
       <div className="flex flex-wrap gap-2" aria-label="Filter by genre" role="group">
-        <GenreFilterChip label="All genres" active={genre === null} onClick={() => setGenre(null)} />
+        <GenreFilterChip label="All genres" active={activeGenre === null} onClick={() => setGenre(null)} />
         {genres.map((g) => (
           <GenreFilterChip
             key={g}
             label={g}
-            active={genre === g}
-            onClick={() => setGenre(genre === g ? null : g)}
+            active={activeGenre === g}
+            onClick={() => setGenre(activeGenre === g ? null : g)}
           />
         ))}
       </div>
+
+      {quickNote && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex-1">
+            <Notice tone={quickNote.tone}>{quickNote.text}</Notice>
+          </div>
+          <button
+            type="button"
+            onClick={() => setQuickNote(null)}
+            className="min-h-10 shrink-0 text-xs font-medium text-lavender hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Grid */}
       {visible.length > 0 ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
           {visible.map((t) => (
             <li key={t.id}>
-              <TitleCard title={t} seasons={seasonsForTitle(seasons, t.id)} onOpen={setOpenId} />
+              <TitleCard
+                title={t}
+                seasons={seasonsForTitle(seasons, t.id)}
+                onOpen={setOpenId}
+                onQuickStatus={actions ? quickStatus : undefined}
+                quickBusy={quickBusy.has(t.id)}
+              />
             </li>
           ))}
         </ul>
@@ -250,7 +296,7 @@ function GenreFilterChip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`rounded-full px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-lavender ${
+      className={`min-h-9 rounded-full px-3.5 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-lavender sm:min-h-0 sm:px-3 ${
         active ? "bg-lavender text-plum" : "bg-mauve/15 text-mauve hover:bg-mauve/25 hover:text-ink"
       }`}
     >

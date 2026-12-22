@@ -210,6 +210,8 @@ export function titlePatchToRow(patch: TitlePatch) {
 // ---------------------------------------------------------------------------
 
 export interface SeasonPatch {
+  /** Used by "Refresh from TVMaze" to update a changed episode count. */
+  episodesTotal?: number | null;
   episodesWatched?: number;
   watched?: boolean;
   verdict?: Verdict | null;
@@ -217,7 +219,10 @@ export interface SeasonPatch {
 }
 
 export function seasonPatchToRow(patch: SeasonPatch) {
-  const row: Partial<Pick<SeasonRow, "episodes_watched" | "watched" | "verdict" | "note">> = {};
+  const row: Partial<
+    Pick<SeasonRow, "episodes_total" | "episodes_watched" | "watched" | "verdict" | "note">
+  > = {};
+  if (patch.episodesTotal !== undefined) row.episodes_total = patch.episodesTotal;
   if (patch.episodesWatched !== undefined) row.episodes_watched = patch.episodesWatched;
   if (patch.watched !== undefined) row.watched = patch.watched;
   if (patch.verdict !== undefined) row.verdict = patch.verdict;
@@ -258,6 +263,49 @@ export function toggleSeasonWatched(season: Season): SeasonPatch {
   const patch: SeasonPatch = { watched: true };
   if (season.episodesTotal != null) patch.episodesWatched = season.episodesTotal;
   return patch;
+}
+
+/**
+ * "Mark season complete": progress fills to the known total and the season is
+ * watched. With an unknown total only the flag is set (no episode count to invent).
+ */
+export function markSeasonComplete(season: Season): SeasonPatch {
+  const patch: SeasonPatch = { watched: true };
+  if (season.episodesTotal != null) patch.episodesWatched = season.episodesTotal;
+  return patch;
+}
+
+/** "Mark season not started": zero episodes, not watched. Verdict and note are kept. */
+export function markSeasonNotStarted(): SeasonPatch {
+  return { episodesWatched: 0, watched: false };
+}
+
+/** The season number a manually added season should default to (highest + 1). */
+export function nextSeasonNumber(seasons: Pick<Season, "seasonNumber">[]): number {
+  return seasons.reduce((max, s) => Math.max(max, s.seasonNumber), 0) + 1;
+}
+
+// ---------------------------------------------------------------------------
+// Quick status changes (Want to Watch flow)
+// ---------------------------------------------------------------------------
+
+/** Today as YYYY-MM-DD in the viewer's local time. Call from event handlers, not during render. */
+export function localDateIso(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * Edits for the one-tap "Start watching" / "Mark watched" buttons. Marking
+ * watched keeps an existing date and otherwise defaults to `today`. Leaving
+ * Want to Watch always clears Next up (normalizeEdits enforces it again on save).
+ */
+export function editsForStatus(title: Title, status: WatchStatus, today: string): TitleEdits {
+  const edits = editsFromTitle(title);
+  edits.status = status;
+  if (status !== "want-to-watch") edits.nextUp = false;
+  if (status === "watched") edits.dateWatched = title.dateWatched || today;
+  return edits;
 }
 
 // ---------------------------------------------------------------------------

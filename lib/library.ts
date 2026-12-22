@@ -11,10 +11,22 @@ export interface LibraryStats {
   favorites: number;
   seasonsCompleted: number;
   wantToWatch: number;
+  /** Mean star rating over rated titles only; null when nothing is rated. */
+  averageRating: number | null;
+  /** Titles with a dateWatched in `year`; null until the current year is known. */
+  watchedThisYear: number | null;
 }
 
-export function computeStats(titles: Title[], seasons: Season[]): LibraryStats {
+/**
+ * `year` is the current calendar year. It is passed in (rather than read here)
+ * so the page can be prerendered and the number filled in on the client.
+ */
+export function computeStats(titles: Title[], seasons: Season[], year: number | null = null): LibraryStats {
+  const rated = titles.filter((t) => t.rating != null);
   return {
+    averageRating: rated.length ? rated.reduce((sum, t) => sum + (t.rating ?? 0), 0) / rated.length : null,
+    watchedThisYear:
+      year == null ? null : titles.filter((t) => t.dateWatched?.startsWith(`${year}-`)).length,
     titles: titles.length,
     moviesWatched: titles.filter((t) => t.kind === "movie" && t.status === "watched").length,
     tvShows: titles.filter((t) => t.kind === "tv").length,
@@ -67,6 +79,11 @@ export function searchTitles(titles: Title[], query: string): Title[] {
   });
 }
 
+function timeOf(iso: string): number {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? 0 : t;
+}
+
 export function sortTitles(titles: Title[], sort: SortKey): Title[] {
   const list = [...titles];
   switch (sort) {
@@ -81,7 +98,8 @@ export function sortTitles(titles: Title[], sort: SortKey): Title[] {
         (a, b) => (b.year ?? -1) - (a.year ?? -1) || a.title.localeCompare(b.title, "en"),
       );
     default:
-      return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      // Real rows carry Postgres timestamps (variable fraction digits, +00:00), so compare as times.
+      return list.sort((a, b) => timeOf(b.createdAt) - timeOf(a.createdAt));
   }
 }
 
@@ -124,7 +142,12 @@ export function seasonProgressLine(seasons: Season[]): string | null {
   const started = seasons.some((s) => s.watched || s.episodesWatched > 0);
   if (!started) return `${total} ${seasonWord} · not started`;
   const current = seasons.find((s) => !s.watched) ?? seasons[seasons.length - 1];
-  return `S${current.seasonNumber} of ${total} · on E${current.episodesWatched + 1}`;
+  // Never point past the season's last episode (e.g. a season un-ticked after finishing it).
+  const next =
+    current.episodesTotal != null && current.episodesTotal > 0
+      ? Math.min(current.episodesWatched + 1, current.episodesTotal)
+      : current.episodesWatched + 1;
+  return `S${current.seasonNumber} of ${total} · on E${next}`;
 }
 
 /** 0–100 progress for a season; 0 when the episode count is unknown. */

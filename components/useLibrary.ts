@@ -14,21 +14,31 @@ import {
   type TitleEdits,
 } from "@/lib/db";
 import {
+  deleteSeasonRow,
   deleteTitleRow,
   fetchLibrary,
+  insertSeasonRows,
   insertTitleWithSeasons,
   updateSeasonRow,
   updateTitleRow,
   type NewEntry,
 } from "@/lib/library-api";
+import { describeRefresh, planSeasonRefresh } from "@/lib/seasons";
+import { seasonsForTitle } from "@/lib/library";
 import { importEntryToNew, type ImportEntry, type ImportSummary } from "@/lib/import";
 
 export type LibraryStatus = "idle" | "loading" | "ready" | "error";
 
 export type ActionResult = { ok: true } | { ok: false; error: string; duplicate?: boolean };
 
+/** Outcome of "Refresh from TVMaze": the lines to show ("Added Season 4", "Already up to date", …). */
+export type RefreshResult = { ok: true; messages: string[] } | { ok: false; error: string };
+
 /** What the Library / detail view can do to the signed-in user's data. */
 export interface LibraryActions {
+  addSeason: (titleId: string, season: { seasonNumber: number; episodesTotal: number | null }) => Promise<ActionResult>;
+  deleteSeason: (seasonId: string) => Promise<ActionResult>;
+  refreshSeasons: (titleId: string) => Promise<RefreshResult>;
   saveTitle: (id: string, edits: TitleEdits) => Promise<ActionResult>;
   deleteTitle: (id: string) => Promise<ActionResult>;
   patchSeason: (seasonId: string, patch: SeasonPatch) => Promise<ActionResult>;
@@ -205,6 +215,108 @@ export function useLibrary(
     [client, handleFailure],
   );
 
+  const addSeason = useCallback(
+    async (
+      titleId: string,
+      season: { seasonNumber: number; episodesTotal: number | null },
+    ): Promise<ActionResult> => {
+      if (!client) return { ok: false, error: "Please sign in first." };
+      const result = await insertSeasonRows(client, titleId, [
+        { ...season, episodesWatched: 0, watched: false, verdict: null, note: null },
+      ]);
+      if (!result.ok) return handleFailure(result.failure);
+      setSeasons((prev) => [...prev, ...result.value]);
+      return { ok: true };
+    },
+    [client, handleFailure],
+  );
+
+  const deleteSeason = useCallback(
+    async (seasonId: string): Promise<ActionResult> => {
+      if (!client) return { ok: false, error: "Please sign in first." };
+      const result = await deleteSeasonRow(client, seasonId);
+      if (!result.ok) return handleFailure(result.failure);
+      setSeasons((prev) => prev.filter((s) => s.id !== seasonId));
+      return { ok: true };
+    },
+    [client, handleFailure],
+  );
+
+  /**
+   * Fetch TVMaze's current season list (through our own /api route) and merge it in:
+   * add missing seasons, update changed episode totals. Never deletes a season and
+   * never touches progress, verdicts or notes.
+   */
+  const refreshSeasons = useCallback(
+    async (titleId: string): Promise<RefreshResult> => {
+      if (!client) return { ok: false, error: "Please sign in first." };
+      const title = titlesRef.current.find((t) => t.id === titleId);
+      if (!title || title.externalSource !== "tvmaze" || !title.externalId) {
+        return { ok: false, error: "Only shows added from TVMaze can be refreshed." };
+      }
+      let fetched: SeasonDraft[];
+      try {
+        const res = await fetch(`/api/shows/${encodeURIComponent(title.externalId)}/seasons`);
+        const body = (await res.json().catch(() => null)) as
+          | { seasons?: SeasonDraft[]; error?: string }
+          | null;
+        if (!res.ok || !body || !Array.isArray(body.seasons)) {
+          return { ok: false, error: body?.error ?? "Couldn't load seasons from TVMaze." };
+        }
+        fetched = body.seasons;
+      } catch {
+        return { ok: false, error: "Couldn't reach TVMaze. Check your connection and try again." };
+      }
+      if (fetched.length === 0) {
+        return { ok: true, messages: ["TVMaze doesn't list any seasons for this show yet"] };
+      }
+
+      const plan = planSeasonRefresh(seasonsForTitle(seasonsRef.current, titleId), fetched);
+      let added: Season[] = [];
+      const updated: { seasonNumber: number; to: number }[] = [];
+      let failure: string | null = null;
+
+      if (plan.toAdd.length > 0) {
+        const result = await insertSeasonRows(
+          client,
+          titleId,
+          plan.toAdd.map((d) => ({
+            seasonNumber: d.seasonNumber,
+            episodesTotal: d.episodesTotal,
+            episodesWatched: 0,
+            watched: false,
+            verdict: null,
+            note: null,
+          })),
+        );
+        if (result.ok) {
+          added = result.value;
+          setSeasons((prev) => [...prev, ...result.value]);
+        } else {
+          if (result.failure.kind === "expired") onExpiredRef.current();
+          failure = result.failure.message;
+        }
+      }
+      for (const u of plan.toUpdate) {
+        if (failure) break;
+        const result = await updateSeasonRow(client, u.seasonId, { episodesTotal: u.to });
+        if (result.ok) {
+          updated.push({ seasonNumber: u.seasonNumber, to: u.to });
+          setSeasons((prev) => prev.map((s) => (s.id === u.seasonId ? result.value : s)));
+        } else {
+          if (result.failure.kind === "expired") onExpiredRef.current();
+          failure = result.failure.message;
+        }
+      }
+      if (failure) {
+        const done = added.length + updated.length > 0 ? ` ${describeRefresh(added, updated).join("; ")} before it stopped.` : "";
+        return { ok: false, error: `${failure}${done}` };
+      }
+      return { ok: true, messages: describeRefresh(added, updated) };
+    },
+    [client],
+  );
+
   const importEntries = useCallback<LibraryApi["importEntries"]>(
     async (entries, onProgress) => {
       const outcome = { imported: 0, duplicates: 0, failed: 0 };
@@ -244,6 +356,6 @@ export function useLibrary(
     reload,
     addTitle,
     importEntries,
-    actions: { saveTitle, deleteTitle, patchSeason },
+    actions: { saveTitle, deleteTitle, patchSeason, addSeason, deleteSeason, refreshSeasons },
   };
 }
