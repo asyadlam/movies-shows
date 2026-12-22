@@ -9,6 +9,11 @@
 --  * Row-level security is ON for both tables. Only the `authenticated` role has
 --    policies, and each one is scoped to the signed-in user's own rows, so a
 --    signed-out visitor (anon) gets zero rows, not an error page.
+--  * RLS policies only FILTER rows; they do not grant access to a table. Tables created
+--    by SQL (unlike the Table Editor) get no privileges for API roles, so this file
+--    grants select/insert/update/delete to `authenticated` only, revokes the extra
+--    default privileges (truncate, references, trigger) and grants nothing to `anon`.
+--    Without the grants every API call fails with "permission denied for table ...".
 --  * updated_at is kept fresh by a trigger (not by app code).
 --  * The browser only ever uses the anon key. There is no service-role key anywhere.
 
@@ -82,6 +87,18 @@ drop trigger if exists titles_set_updated_at on public.titles;
 create trigger titles_set_updated_at
   before update on public.titles
   for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Table privileges (RLS below then limits which rows each user can touch)
+-- ---------------------------------------------------------------------------
+
+grant select, insert, update, delete on public.titles  to authenticated;
+grant select, insert, update, delete on public.seasons to authenticated;
+
+revoke truncate, references, trigger on public.titles  from authenticated;
+revoke truncate, references, trigger on public.seasons from authenticated;
+revoke all on public.titles  from anon;
+revoke all on public.seasons from anon;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security. No policy targets `anon`, so signed-out visitors see nothing.

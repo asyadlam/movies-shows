@@ -2,8 +2,8 @@
 
 A personal website for tracking the movies and TV shows I've watched and want to watch: verdicts, star ratings, notes, and per-season progress for TV.
 
-> **Current status: Milestone 3 is built; Milestone 2 (search) is live on Vercel.**
-> Accounts and a real cloud-saved library (Supabase email + password sign-in, Postgres tables, row-level security) are implemented and unit-tested, and the SQL was exercised against a local Postgres. **They have not yet been verified against a live Supabase project**, so this README makes no claim that sign-in or privacy works until the live privacy test (see below) passes.
+> **Current status: Milestone 3 is live and verified; Milestone 2 (search) is live on Vercel.**
+> Accounts and a real cloud-saved library (Supabase email + password sign-in, Postgres tables, row-level security, JSON import) are built and unit-tested. The live two-account privacy test **passed on December 19, 2026** (after the table-grants fix described below): each account saw only its own titles in both directions, and CRUD, import and delete persisted across reloads. Everything beyond that test (for example password reset) is implemented but not separately verified live.
 >
 > Signed out, the site is the public **demo** (clearly labeled sample data; search is open, saving asks you to sign in). Signed in, you see only your own library, loaded from and saved straight to the database. Demo data is never written to any account.
 
@@ -128,9 +128,13 @@ The footer says "This product uses the TMDB API but is not endorsed or certified
    ```
    On Vercel add the same two variables and **redeploy** — `NEXT_PUBLIC_*` values are baked in at build time. Never use or commit the service-role key; this app does not need it.
 
+If you already ran an older `schema.sql`, re-run the current one: it adds the grants and is safe to repeat.
+
 Without these variables the site runs as the public demo and shows "Accounts aren't configured yet" instead of crashing.
 
 **RLS design.** Row-level security is enabled on `titles` and `seasons`. Policies allow only the `authenticated` role, and only for rows where `user_id = auth.uid()` (seasons are checked through their parent title); there are no policies for `anon`. `updated_at` is maintained by a database trigger.
+
+**Grants matter too.** RLS policies only filter rows; they don't give a role permission to use a table. `schema.sql` therefore grants `select, insert, update, delete` on both tables to the `authenticated` role (and nothing to `anon`), and the policies then scope rows per user. Omit the grants and every API call fails with "permission denied for table titles" even though the policies look right. Grants can only be verified against a real Postgres/Supabase, not by unit tests alone.
 
 **Import format.** A signed-in user can import a JSON array (up to 500 entries / 2 MB):
 
@@ -190,7 +194,7 @@ Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19
 | --- | --- | --- |
 | 1 | Demo shelf: full layout with labeled sample data | ✅ Built and deployed |
 | 2 | Live search: TMDB (movies) + TVMaze (TV), normalized into one result type; add flow | ✅ Live on Vercel; search verified on the deployed site on Dec 19, 2026 |
-| 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security, JSON import | Built and unit-tested; awaiting live privacy test |
+| 3 | Accounts + database: Supabase auth, `titles` / `seasons` tables with row-level security, JSON import | ✅ Live; two-account privacy test passed Dec 19, 2026 |
 | 4 | Export and polish | Planned |
 
 ## Privacy
@@ -198,5 +202,5 @@ Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19
 - The public shelf is **sample demo data**; its ratings, notes and dates are invented. It is never written to any account.
 - Signed in, your library lives in your Supabase account, protected by row-level security (design above). The browser keeps only the Supabase session token and nothing from your library.
 - Search queries go to this site's own `/api` routes, which forward them to TMDB and TVMaze.
-- Whether RLS actually isolates accounts on the deployed site is **to be confirmed by the live privacy test**; until it passes I make no such claim.
+- Account isolation was confirmed by a live two-account test on December 19, 2026, in both directions. That is a point-in-time check, so re-run it after any change to `schema.sql`.
 - No secrets are committed. `.env*` files are git-ignored except the placeholder `.env.example`. The TMDB key is server-only; the Supabase anon key is public by design and safe only because of RLS.
