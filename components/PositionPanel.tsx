@@ -38,12 +38,15 @@ export function PositionPanel({
 }) {
   const defaults = positionDefaults(seasons);
   const [seasonNumber, setSeasonNumber] = useState(defaults.season);
-  const [episodeText, setEpisodeText] = useState(String(defaults.episode));
+  // What you've typed in the episode box; null = untouched, so the box follows the saved progress of the
+  // chosen season (the stepper, chips and "Set" all update it). Picking another season clears it for you to type.
+  const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [offerWatched, setOfferWatched] = useState(false);
 
   const chosen = seasons.find((s) => s.seasonNumber === seasonNumber) ?? seasons[0];
+  const episodeText = draft ?? String(chosen?.episodesWatched ?? defaults.episode);
   const total = chosen?.episodesTotal ?? null;
 
   const run = async (plan: PositionPlan, finished = false) => {
@@ -85,7 +88,10 @@ export function PositionPanel({
   const apply = () => {
     const planned = planPosition(seasons, seasonNumber, Number(episodeText.trim() === "" ? NaN : episodeText));
     if (!planned.ok) return setMessage({ tone: "error", text: planned.error });
-    void run(planned.plan).then(() => onApplied?.(seasonNumber));
+    void run(planned.plan).then(() => {
+      setDraft(null);
+      onApplied?.(seasonNumber);
+    });
   };
 
   const markWatched = async () => {
@@ -118,7 +124,7 @@ export function PositionPanel({
           onChange={(e) => {
             const n = Number(e.target.value);
             setSeasonNumber(n);
-            setEpisodeText(String(seasons.find((s) => s.seasonNumber === n)?.episodesWatched ?? 0));
+            setDraft("");
           }}
           className={`${inputClass} min-h-10 w-24! py-1.5!`}
         >
@@ -135,10 +141,10 @@ export function PositionPanel({
           placeholder={total != null ? `E (of ${total})` : "E"}
           value={episodeText}
           disabled={busy}
-          onChange={(e) => setEpisodeText(e.target.value)}
+          onChange={(e) => setDraft(e.target.value)}
           className={`${inputClass} min-h-10 w-24! py-1.5!`}
         />
-        <button type="submit" disabled={busy} className={`${ghostButtonClass} min-h-10`}>
+        <button type="submit" disabled={busy || episodeText.trim() === ""} className={`${ghostButtonClass} min-h-10`}>
           {busy ? "Saving…" : "Set"}
         </button>
       </form>

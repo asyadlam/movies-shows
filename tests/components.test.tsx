@@ -137,6 +137,26 @@ describe("SeasonsSection (simplified)", () => {
     ]);
   });
 
+  it("picking a season in I'm at saves nothing and leaves the episode box empty until you type; Set stays disabled", () => {
+    const actions = makeActions();
+    render(<SeasonsSection title={title} seasons={seasons} actions={actions} />);
+    fireEvent.change(screen.getByLabelText("Season"), { target: { value: "3" } });
+    expect(actions.applySeasonChanges).not.toHaveBeenCalled();
+    expect(actions.patchSeason).not.toHaveBeenCalled();
+    expect((screen.getByLabelText(/^Episode/) as HTMLInputElement).value).toBe("");
+    expect((screen.getByRole("button", { name: "Set" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Episode/), { target: { value: "2" } });
+    expect((screen.getByRole("button", { name: "Set" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("the episode box follows the stepper (no stale number)", () => {
+    const actions = makeActions();
+    const { rerender } = render(<SeasonsSection title={title} seasons={seasons} actions={actions} />);
+    expect((screen.getByLabelText(/^Episode/) as HTMLInputElement).value).toBe("5");
+    rerender(<SeasonsSection title={title} seasons={[seasons[0], { ...seasons[1], episodesWatched: 6 }, seasons[2]]} actions={actions} />);
+    expect((screen.getByLabelText(/^Episode/) as HTMLInputElement).value).toBe("6");
+  });
+
   it("demo (no actions) is read-only: chips and the selected season, no controls", () => {
     render(<SeasonsSection title={title} seasons={seasons} />);
     expect(screen.getByTestId("selected-season").textContent).toContain("Season 2");
