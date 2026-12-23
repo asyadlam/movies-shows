@@ -19,6 +19,7 @@ import {
   type SeasonDraft,
   type SourceOutcome,
 } from "./search";
+import { mapUpcoming, type UpcomingInfo } from "./upcoming";
 import { authorizeTmdbRequest, resolveTmdbAuth } from "./tmdb-auth";
 
 export const UPSTREAM_TIMEOUT_MS = 5000;
@@ -40,6 +41,13 @@ async function getJson(url: string, headers: Record<string, string> = { Accept: 
 async function cachedJson(url: string): Promise<{ status: number; body: unknown }> {
   "use cache";
   cacheLife("hours");
+  return getJson(url);
+}
+
+/** GET a public JSON URL; cached for about a day per URL (upcoming-season checks). */
+async function cachedJsonDaily(url: string): Promise<{ status: number; body: unknown }> {
+  "use cache";
+  cacheLife("days");
   return getJson(url);
 }
 
@@ -120,4 +128,17 @@ export async function fetchShowSeasons(tvmazeId: string): Promise<SeasonDraft[]>
   const embedded = (body as { _embedded?: { seasons?: unknown; episodes?: unknown } } | null)
     ?._embedded;
   return mapSeasons(embedded?.seasons ?? [], embedded?.episodes ?? []);
+}
+
+/**
+ * Season premiere dates and the next unaired episode for a TVMaze show, cached ~1 day.
+ * Throws UpstreamNotFoundError for an unknown id; any other failure throws and is not cached.
+ */
+export async function fetchShowUpcoming(tvmazeId: string): Promise<UpcomingInfo> {
+  const { status, body } = await cachedJsonDaily(
+    `${TVMAZE}/shows/${encodeURIComponent(tvmazeId)}?embed[]=seasons&embed[]=nextepisode`,
+  );
+  if (status === 404) throw new UpstreamNotFoundError(`No TVMaze show ${tvmazeId}`);
+  const embedded = (body as { _embedded?: { seasons?: unknown; nextepisode?: unknown } } | null)?._embedded;
+  return mapUpcoming(embedded?.seasons ?? [], embedded?.nextepisode ?? null);
 }

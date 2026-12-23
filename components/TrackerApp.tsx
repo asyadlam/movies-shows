@@ -13,10 +13,12 @@ import { StatsStrip } from "./StatsStrip";
 import { Library } from "./Library";
 import { AddTitleModal } from "./AddTitleModal";
 import { AuthModal } from "./AuthModal";
+import { LibraryMenu } from "./LibraryMenu";
 import { ImportModal } from "./ImportModal";
 import { Sheet } from "./Sheet";
 import { ghostButtonClass, primaryButtonClass } from "./form-bits";
 import { useAuth } from "./useAuth";
+import { useUpcoming } from "./useUpcoming";
 import { useLibrary, type ActionResult } from "./useLibrary";
 
 interface TrackerAppProps {
@@ -46,6 +48,13 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
     auth.client,
     auth.state.status === "signed-in" ? auth.state.userId : null,
     auth.expireSession,
+  );
+
+  const upcoming = useUpcoming(
+    cloud.titles,
+    cloud.seasons,
+    signedIn && cloud.status === "ready",
+    auth.state.status === "signed-in" ? auth.state.userId : "demo",
   );
 
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -135,30 +144,27 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
             {!signedIn && <DemoBadge />}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={requestAdd}
+              className="inline-flex items-center gap-2 rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-plum shadow-lg shadow-black/25 transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
+            >
+              <span aria-hidden="true" className="text-lg leading-none">
+                +
+              </span>
+              Add a title
+            </button>
             {signedIn && auth.state.status === "signed-in" && (
               <>
+                <LibraryMenu
+                  onImport={() => setOverlay("import")}
+                  onExportJson={() => exportLibrary("json")}
+                  onExportCsv={() => exportLibrary("csv")}
+                  canExport={canExport}
+                />
                 <span className="max-w-[14rem] truncate text-sm text-mauve" data-testid="account-email">
                   {auth.state.email}
                 </span>
-                <button type="button" onClick={() => setOverlay("import")} className={ghostButtonClass}>
-                  Import JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportLibrary("json")}
-                  disabled={!canExport}
-                  className={ghostButtonClass}
-                >
-                  Export JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportLibrary("csv")}
-                  disabled={!canExport}
-                  className={ghostButtonClass}
-                >
-                  Export CSV
-                </button>
                 <button type="button" onClick={() => void auth.signOut()} className={ghostButtonClass}>
                   Sign out
                 </button>
@@ -176,16 +182,6 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
                 Sign in
               </button>
             )}
-            <button
-              type="button"
-              onClick={requestAdd}
-              className="inline-flex items-center gap-2 rounded-full bg-lavender px-5 py-2.5 text-sm font-semibold text-plum shadow-lg shadow-black/25 transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender"
-            >
-              <span aria-hidden="true" className="text-lg leading-none">
-                +
-              </span>
-              Add a title
-            </button>
           </div>
         </div>
 
@@ -262,6 +258,7 @@ export function TrackerApp({ initialTitles, initialSeasons }: TrackerAppProps) {
           actions={cloud.actions}
           pendingSeasonIds={cloud.pendingSeasonIds}
           onAddClick={requestAdd}
+          upcoming={upcoming}
         />
       ) : (
         <Library key={accountKey} titles={initialTitles} seasons={initialSeasons} mode="demo" />

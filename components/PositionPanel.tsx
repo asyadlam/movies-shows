@@ -28,10 +28,13 @@ export function PositionPanel({
   title,
   seasons,
   actions,
+  onApplied,
 }: {
   title: Title;
   seasons: Season[];
   actions: LibraryActions;
+  /** Called with the season you set the position in, so the detail view can show it. */
+  onApplied?: (seasonNumber: number) => void;
 }) {
   const defaults = positionDefaults(seasons);
   const [seasonNumber, setSeasonNumber] = useState(defaults.season);
@@ -82,7 +85,7 @@ export function PositionPanel({
   const apply = () => {
     const planned = planPosition(seasons, seasonNumber, Number(episodeText.trim() === "" ? NaN : episodeText));
     if (!planned.ok) return setMessage({ tone: "error", text: planned.error });
-    void run(planned.plan);
+    void run(planned.plan).then(() => onApplied?.(seasonNumber));
   };
 
   const markWatched = async () => {
@@ -98,71 +101,66 @@ export function PositionPanel({
   };
 
   return (
-    <div className="mb-3 rounded-2xl bg-plum/60 p-3.5" data-testid="position-panel">
-      <p className="text-sm font-semibold text-ink">I&apos;m at…</p>
-      <p className="text-xs text-mauve">Pick the last episode you finished. All seasons follow.</p>
-
+    <div className="mt-3" data-testid="position-panel">
       <form
-        className="mt-3 grid grid-cols-[1fr_1fr] items-end gap-2 sm:grid-cols-[1fr_1fr_auto]"
+        className="flex flex-wrap items-center gap-2"
+        aria-label="I'm at"
         onSubmit={(e) => {
           e.preventDefault();
           apply();
         }}
       >
-        <label className="grid gap-1 text-xs text-mauve">
-          Season
-          <select
-            value={chosen?.seasonNumber ?? ""}
-            disabled={busy}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              setSeasonNumber(n);
-              setEpisodeText(String(seasons.find((s) => s.seasonNumber === n)?.episodesWatched ?? 0));
-            }}
-            className={`${inputClass} min-h-10`}
-          >
-            {seasons.map((s) => (
-              <option key={s.id} value={s.seasonNumber}>
-                Season {s.seasonNumber}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-xs text-mauve">
-          Episode
-          <input
-            inputMode="numeric"
-            value={episodeText}
-            disabled={busy}
-            onChange={(e) => setEpisodeText(e.target.value)}
-            aria-describedby="position-hint"
-            className={`${inputClass} min-h-10`}
-          />
-        </label>
-        <button type="submit" disabled={busy} className={`${primaryButtonClass} col-span-2 min-h-10 sm:col-span-1`}>
-          {busy ? "Saving…" : "Set position"}
+        <span className="text-sm font-medium text-ink">I&apos;m at</span>
+        <select
+          aria-label="Season"
+          value={chosen?.seasonNumber ?? ""}
+          disabled={busy}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            setSeasonNumber(n);
+            setEpisodeText(String(seasons.find((s) => s.seasonNumber === n)?.episodesWatched ?? 0));
+          }}
+          className={`${inputClass} min-h-10 w-24! py-1.5!`}
+        >
+          {seasons.map((s) => (
+            <option key={s.id} value={s.seasonNumber}>
+              S{s.seasonNumber}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label={total != null ? `Episode (1 to ${total})` : "Episode"}
+          title={total != null ? `Season ${chosen.seasonNumber} has ${total} episodes. 0 = starting this season.` : "Episode count not announced yet"}
+          inputMode="numeric"
+          placeholder={total != null ? `E (of ${total})` : "E"}
+          value={episodeText}
+          disabled={busy}
+          onChange={(e) => setEpisodeText(e.target.value)}
+          className={`${inputClass} min-h-10 w-24! py-1.5!`}
+        />
+        <button type="submit" disabled={busy} className={`${ghostButtonClass} min-h-10`}>
+          {busy ? "Saving…" : "Set"}
         </button>
       </form>
-      <p id="position-hint" className="mt-1.5 text-xs text-mauve/80">
-        {total != null
-          ? `Season ${chosen.seasonNumber} has ${total} episode${total === 1 ? "" : "s"}. 0 means “starting this season”.`
-          : "Episode count not announced yet — any number works."}
-      </p>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={() => void run(planNotStarted(seasons))} className={ghostButtonClass}>
-          Haven&apos;t started
-        </button>
+      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
         <button
           type="button"
           disabled={busy}
           onClick={() => void run(planFinished(seasons), true)}
-          className={ghostButtonClass}
+          className="min-h-10 text-xs font-medium text-lavender underline-offset-2 hover:underline disabled:opacity-40 sm:min-h-8"
         >
           Finished the show
         </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(planNotStarted(seasons))}
+          className="min-h-10 text-xs font-medium text-lavender underline-offset-2 hover:underline disabled:opacity-40 sm:min-h-8"
+        >
+          Haven&apos;t started
+        </button>
       </div>
-
       {message && (
         <div className="mt-3">
           <Notice tone={message.tone}>{message.text}</Notice>

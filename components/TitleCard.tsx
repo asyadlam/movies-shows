@@ -1,5 +1,5 @@
 import type { Season, Title } from "@/lib/types";
-import { seasonsPositionLabel } from "@/lib/position";
+import { cardProgressLine, seasonDots } from "@/lib/season-view";
 import { Poster } from "./Poster";
 import type { WatchStatus } from "@/lib/types";
 import { QuickStatusButtons } from "./QuickStatus";
@@ -12,10 +12,13 @@ interface TitleCardProps {
   /** Signed in only: enables the one-tap status buttons under the card. */
   onQuickStatus?: (title: Title, next: WatchStatus) => void;
   quickBusy?: boolean;
+  /** e.g. "New season Mar 2027" / "New episodes" (signed in, tracked shows only). */
+  upcomingBadge?: string | null;
 }
 
-export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = false }: TitleCardProps) {
-  const progress = title.kind === "tv" ? seasonsPositionLabel(seasons) : null;
+export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = false, upcomingBadge = null }: TitleCardProps) {
+  const progress = title.kind === "tv" ? cardProgressLine(title.status, seasons) : null
+  const dots = title.kind === "tv" ? seasonDots(seasons) : [];
 
   return (
     <div className="group flex h-full flex-col rounded-3xl bg-surface p-2.5 transition hover:-translate-y-0.5 hover:bg-surface-2">
@@ -32,6 +35,14 @@ export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = f
           sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
         />
         {title.nextUp && <NextUpPin className="absolute left-2 top-2" />}
+        {upcomingBadge && (
+          <span
+            data-testid="upcoming-badge"
+            className="absolute bottom-2 left-2 right-2 rounded-full bg-plum/90 px-2.5 py-1 text-center text-[11px] font-semibold text-lavender ring-1 ring-inset ring-lavender/40"
+          >
+            {upcomingBadge}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 px-1.5 pb-1 pt-3">
@@ -45,6 +56,22 @@ export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = f
           <StarRating rating={title.rating} />
         </div>
         {progress && <p className="text-xs font-medium text-lavender/90">{progress}</p>}
+        {dots.length > 1 && (
+          <div className="flex flex-wrap gap-1" aria-hidden="true" data-testid="season-dots">
+            {dots.map((d) => (
+              <span
+                key={d.seasonNumber}
+                className={`h-2 w-2 rounded-full ${
+                  d.state === "complete"
+                    ? "bg-lavender"
+                    : d.state === "in-progress"
+                      ? "bg-gradient-to-r from-lavender from-50% to-transparent to-50% ring-1 ring-inset ring-lavender"
+                      : "ring-1 ring-inset ring-mauve/60"
+                }`}
+              />
+            ))}
+          </div>
+        )}
         {title.verdict && (
           <div className="flex flex-wrap gap-1">
             <VerdictBadge verdict={title.verdict} />

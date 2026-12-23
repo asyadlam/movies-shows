@@ -108,6 +108,25 @@ export function floatNextUp(titles: Title[]): Title[] {
   return [...titles.filter((t) => t.nextUp), ...titles.filter((t) => !t.nextUp)];
 }
 
+export interface GenreCount {
+  genre: string;
+  count: number;
+}
+
+/** Each genre present in the given titles with how many titles have it, alphabetized. */
+export function genreCounts(titles: Title[]): GenreCount[] {
+  const counts = new Map<string, number>();
+  for (const t of titles) for (const g of new Set(t.genres)) counts.set(g, (counts.get(g) ?? 0) + 1);
+  return [...counts.entries()]
+    .map(([genre, count]) => ({ genre, count }))
+    .sort((a, b) => a.genre.localeCompare(b.genre, undefined, { sensitivity: "base" }));
+}
+
+/** The selected genre if it still exists in the list, else null ("All genres"). */
+export function resolveGenre(selected: string | null, counts: GenreCount[]): string | null {
+  return selected && counts.some((c) => c.genre === selected) ? selected : null;
+}
+
 /** Every genre present in the given titles, alphabetized. */
 export function deriveGenres(titles: Title[]): string[] {
   return Array.from(new Set(titles.flatMap((t) => t.genres))).sort((a, b) =>

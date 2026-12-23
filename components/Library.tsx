@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { LibraryTab, Season, SortKey, Title, WatchStatus } from "@/lib/types";
 import { editsForStatus, localDateIso } from "@/lib/db";
 import {
   applyLibraryQuery,
-  deriveGenres,
+  genreCounts,
+  resolveGenre,
   filterByTab,
   SORT_LABELS,
   seasonsForTitle,
   TAB_LABELS,
 } from "@/lib/library";
+import { badgeFor, type UpcomingItem } from "@/lib/upcoming";
+import { ComingSoon } from "./ComingSoon";
+import type { UpcomingState } from "./useUpcoming";
+import { GenreFilter } from "./GenreFilter";
 import { TitleCard } from "./TitleCard";
 import { DetailModal } from "./DetailModal";
 import { ghostButtonClass, Notice, primaryButtonClass } from "./form-bits";
@@ -30,7 +35,11 @@ interface LibraryProps {
   pendingSeasonIds?: ReadonlySet<string>;
   /** Used by the empty state's button. */
   onAddClick?: () => void;
+  /** Signed in only: new-season / upcoming-episode tracking for TVMaze shows. */
+  upcoming?: UpcomingState;
 }
+
+const noopSubscribe = () => () => {};
 
 const TABS = Object.keys(TAB_LABELS) as LibraryTab[];
 const SORTS = Object.keys(SORT_LABELS) as SortKey[];
@@ -45,6 +54,7 @@ export function Library({
   actions,
   pendingSeasonIds,
   onAddClick,
+  upcoming,
 }: LibraryProps) {
   const [tab, setTab] = useState<LibraryTab>("all");
   const [genre, setGenre] = useState<string | null>(null);
@@ -54,9 +64,10 @@ export function Library({
   const [quickBusy, setQuickBusy] = useState<ReadonlySet<string>>(new Set());
   const [quickNote, setQuickNote] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
-  const genres = useMemo(() => deriveGenres(titles), [titles]);
-  // A genre chip disappears when its last title is edited or deleted; don't stay filtered by it.
-  const activeGenre = genre && genres.includes(genre) ? genre : null;
+  // Genres (with counts) among the titles in the current tab. A genre that vanishes (its last title
+  // was edited or deleted, or the tab has none) falls back to "All genres".
+  const genres = useMemo(() => genreCounts(filterByTab(titles, tab)), [titles, tab]);
+  const activeGenre = resolveGenre(genre, genres);
   const visible = useMemo(
     () => applyLibraryQuery(titles, { tab, genre: activeGenre, query, sort }),
     [titles, tab, activeGenre, query, sort],
@@ -85,6 +96,12 @@ export function Library({
     () => Object.fromEntries(TABS.map((t) => [t, filterByTab(titles, t).length])) as Record<LibraryTab, number>,
     [titles],
   );
+
+  const upcomingById = useMemo(
+    () => new Map<string, UpcomingItem>((upcoming?.items ?? []).map((i) => [i.titleId, i])),
+    [upcoming?.items],
+  );
+  const today = useSyncExternalStore(noopSubscribe, () => localDateIso(), () => "");
 
   const openTitle = openId ? titles.find((t) => t.id === openId) ?? null : null;
   const closeDetail = useCallback(() => setOpenId(null), []);
@@ -124,6 +141,10 @@ export function Library({
 
   return (
     <section aria-label="Library" className="flex flex-col gap-5">
+      {mode === "cloud" && upcoming && actions && today && (
+        <ComingSoon state={upcoming} titles={titles} today={today} actions={actions} onOpen={setOpenId} />
+      )}
+
       {/* Tabs */}
       <div
         role="tablist"
@@ -189,19 +210,7 @@ export function Library({
             ))}
           </select>
         </label>
-      </div>
-
-      {/* Genre chips */}
-      <div className="flex flex-wrap gap-2" aria-label="Filter by genre" role="group">
-        <GenreFilterChip label="All genres" active={activeGenre === null} onClick={() => setGenre(null)} />
-        {genres.map((g) => (
-          <GenreFilterChip
-            key={g}
-            label={g}
-            active={activeGenre === g}
-            onClick={() => setGenre(activeGenre === g ? null : g)}
-          />
-        ))}
+        <GenreFilter counts={genres} value={activeGenre} onChange={setGenre} />
       </div>
 
       {quickNote && (
@@ -230,6 +239,7 @@ export function Library({
                 onOpen={setOpenId}
                 onQuickStatus={actions ? quickStatus : undefined}
                 quickBusy={quickBusy.has(t.id)}
+                upcomingBadge={upcomingById.has(t.id) ? badgeFor(upcomingById.get(t.id) as UpcomingItem) : null}
               />
             </li>
           ))}
@@ -256,6 +266,8 @@ export function Library({
           seasons={seasonsForTitle(seasons, openTitle.id)}
           actions={actions}
           pendingSeasonIds={pendingSeasonIds}
+          upcoming={upcomingById.get(openTitle.id) ?? null}
+          today={today}
           onClose={closeDetail}
         />
       )}
@@ -279,28 +291,5 @@ function LibrarySkeleton() {
         ))}
       </ul>
     </section>
-  );
-}
-
-function GenreFilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`min-h-9 rounded-full px-3.5 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-lavender sm:min-h-0 sm:px-3 ${
-        active ? "bg-lavender text-plum" : "bg-mauve/15 text-mauve hover:bg-mauve/25 hover:text-ink"
-      }`}
-    >
-      {label}
-    </button>
   );
 }

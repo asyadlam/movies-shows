@@ -11,7 +11,7 @@ A personal tracker for movies and TV shows: search real catalogs, save a private
 > - **Accounts and privacy** (email/password auth, Postgres row-level security) — verified live on December 19, 2026 with a two-account privacy test: isolation in both directions, and CRUD, import and delete persisting across reloads. That test ran after fixing missing table grants (see *Interesting problems*).
 > - **Milestone 4** (export, season tools, Want to Watch shortcuts) — verified live on December 22, 2026: JSON and CSV export contents checked, Want to Watch transitions with Next up clearing, and season refresh from TVMaze.
 >
-> - **Milestone 6** (match posters and details on import, "Find poster and details", exact season position "I'm at…") — **built, not verified live.** Unit-tested and builds clean; matching against the real TMDB/TVMaze and the Supabase writes have not been exercised yet.
+> - **Milestone 6** (match posters and details on import, "Find poster and details", exact season position "I'm at…", new-season tracker) — **built, not verified live.** Unit-tested and builds clean; matching against the real TMDB/TVMaze and the Supabase writes have not been exercised yet.
 >
 > **Not verified:** password-reset email delivery (implemented, never exercised end to end); re-importing an exported file back into the *same* account on the live site (covered by unit round-trip tests only); and real-phone layout (checked in a 390px browser window only).
 
@@ -23,7 +23,7 @@ Demo data only; no real library is shown. Posters appear as designed fallback ti
 
 ![Search results for "dirty dancing": the 1987 movie and the 1988 TV series, each labeled](docs/screenshots/search-dirty-dancing.png)
 
-![TV title detail with per-season progress, desktop](docs/screenshots/tv-detail-seasons-desktop.png)
+![TV title detail with per-season progress, desktop (captured before the simplified season layout)](docs/screenshots/tv-detail-seasons-desktop.png)
 
 ![Demo shelf at phone width, tabs in a 2×2 grid](docs/screenshots/demo-shelf-phone.png)
 
@@ -40,6 +40,10 @@ Demo data only; no real library is shown. Posters appear as designed fallback ti
 **Milestone 4 — daily use.** Export JSON (same shape Import accepts) and CSV; season shortcuts (mark complete / not started, add or remove a season, refresh from TVMaze); one-tap Start watching and Mark watched; phone polish.
 
 **Milestone 6 — import enrichment and exact position.** Import JSON can match each manual title against TMDB/TVMaze and add the poster, year, genres, summary and seasons, keeping your status, verdict, rating, notes and dates. A manual title has a one-off **Find poster and details** button. For a TV show, **I'm at…** sets your exact place (season + last finished episode); the card and detail view show "At S2 E5 · next: S2 E6", "Finished" or "Not started".
+
+**Simpler screens.** Season tracking is one position and a row of season chips: the card says "S2 E5 of 10 · next E6" (or "Finished · 3 seasons", "Not started · 3 seasons", "Want to watch") with small dots per season, and the detail view shows season chips (tap to select, the small ✓ marks that whole season complete or resets it), only the selected season with a − / + stepper and progress bar, a one-row **I'm at…**, and "Finished the show" / "Haven't started". Refresh from TVMaze and add / remove a season live under a closed **Season options**. Per-season verdicts and notes are still stored and still exported; they just aren't shown or edited in the main flow. Import and export sit under one **Library** menu (Import JSON…, Export JSON, Export CSV), and genres are a single dropdown with counts ("Drama (14)") and a × to clear.
+
+**New seasons and upcoming episodes.** Signed in, a **Coming soon** section lists the TVMaze shows in your library that have a new season or new episodes on the way, soonest first ("Season 3 premieres Mar 14, 2027", "S2 E6 airs Jan 9, 2027", "Season 3 — date not announced yet"). Cards get a small badge ("New season Mar 2027" / "New episodes"), and **Add Season N to my library** (in Coming soon or the show's detail view) runs the same merge as *Refresh seasons from TVMaze*, which adds missing seasons and updates totals but never touches progress, verdicts or notes. It checks once when you open the app signed in and again on **Check for new seasons**. Only shows added from TVMaze take part; manual and TMDB titles never appear and nothing nags about them. Nothing is stored: "new" is worked out at check time by comparing TVMaze's season list and next unaired episode (from `GET /api/shows/<id>/upcoming`, cached on the server for about a day) with the seasons in your library, so adding a season clears its badge on its own. The demo has no Coming soon section, because its sample data has no real air dates and none are invented.
 
 ## Architecture
 
@@ -197,12 +201,14 @@ npm run lint
 npm run build
 ```
 
-**217 tests in 13 files**, all unit tests with no network or database:
+**256 tests in 16 files**, all unit tests with no network or database:
 
 - `search.test.ts`, `api-routes.test.ts`, `tmdb-auth.test.ts` — both sources' mapping, genres, dedupe, ranking and prominence (including the Dirty Dancing, Severance and The Bear cases), per-source outcomes, partial failure, the route handlers with the network mocked, credential selection.
 - `db.test.ts`, `library-api.test.ts`, `library.test.ts` — row ↔ app mapping, edit normalization, season stepper and shortcuts, Next up clearing, error classification, the data layer against a fake client (including add-with-rollback), stats, filters, search and sorts on database-shaped rows.
 - `import.test.ts`, `export.test.ts`, `seasons.test.ts`, `add-title.test.ts` — import validation and duplicate planning, export JSON round-tripping through the import validator, CSV quoting, the TVMaze season-refresh merge, building titles from results.
 - `enrich.test.ts`, `position.test.ts` — the matching rule (exact + same kind auto-accepts; same title of the other kind, a year mismatch, or a non-top exact match goes to review; no results stays manual), field preservation, season completion for watched series, duplicate-after-match skipping, cancel and failure handling, the summary text; and exact season position (earlier seasons complete, chosen season partial, later seasons reset, verdicts and notes untouched, unannounced totals, finished / not started, derived labels across a season boundary).
+- `upcoming.test.ts` — new-season / future-premiere / next-episode detection, unannounced dates, manual and TMDB shows excluded, date formatting, soonest-first sorting, and the badge clearing after a season is added; plus the `/upcoming` route in `api-routes.test.ts`.
+- `season-view.test.ts`, `components.test.tsx` — the card line, season chips and the ✓ toggle semantics, genre counts / filter / fallback; and (in jsdom, using `@testing-library/react`) the genre dropdown, the Library menu actions, Escape / outside click, and the simplified seasons view (stepper, chip ✓, "I'm at…", read-only demo).
 - `schema.test.ts` — checks that `schema.sql` keeps the grant and revoke lines and grants nothing to `anon`.
 
 Fixtures in `tests/fixtures/` are **live TVMaze responses** (recorded 2026-12-19, trimmed) and **hand-built TMDB responses** in TMDB's documented shape (see `tests/fixtures/README.md`).
@@ -224,5 +230,6 @@ What unit tests can't show, and was checked by hand on the live site instead: re
 - **Poster URLs are not copied to storage.** If an image host changes or removes a file, that poster falls back to the generated tile.
 - **No offline writes.** Every change goes straight to the database; with no connection, saves fail with a message and the old values stay.
 - Export omits a title's summary, and re-importing into a library that already has a title skips it by design.
+- **No notifications.** New-season alerts are in-app only: no email or push. You see them when you open the app or press Check for new seasons. Dismissing an alert isn't remembered (there is nothing stored); it clears when the season is added.
 - **Milestone 6 is built, not verified live.** The multi-season "I'm at…" save is one update per season, not a single database transaction; if one fails, the app re-reads the seasons and shows what is actually saved. For earlier seasons with no announced episode count, the season is marked watched and its episode count is left as it was.
 - Real-phone layout is checked only in a 390px browser window.

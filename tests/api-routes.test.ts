@@ -11,6 +11,7 @@ const upstream = vi.hoisted(() => ({
   searchTmdb: vi.fn(),
   searchTVMaze: vi.fn(),
   fetchShowSeasons: vi.fn(),
+  fetchShowUpcoming: vi.fn(),
 }));
 
 vi.mock("@/lib/upstream", async () => {
@@ -30,6 +31,7 @@ vi.mock("@/lib/upstream", async () => {
 
 const { GET: searchGET } = await import("@/app/api/search/route");
 const { GET: seasonsGET } = await import("@/app/api/shows/[id]/seasons/route");
+const { GET: upcomingGET } = await import("@/app/api/shows/[id]/upcoming/route");
 const { UpstreamNotFoundError } = await import("@/lib/upstream");
 
 const req = (url: string) => new NextRequest(new URL(url, "http://localhost"));
@@ -126,5 +128,33 @@ describe("GET /api/shows/[id]/seasons", () => {
     expect((await seasonsGET(req("/api/shows/999999999/seasons"), ctx("999999999"))).status).toBe(404);
     upstream.fetchShowSeasons.mockRejectedValueOnce(new Error("timeout"));
     expect((await seasonsGET(req("/api/shows/5/seasons"), ctx("5"))).status).toBe(502);
+  });
+});
+
+describe("GET /api/shows/[id]/upcoming", () => {
+  const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+  it("returns seasons with premiere dates and the next episode", async () => {
+    upstream.fetchShowUpcoming.mockResolvedValue({
+      seasons: [{ seasonNumber: 3, premiereDate: null, episodeCount: null }],
+      nextEpisode: { season: 3, episode: 1, airdate: "2027-03-14" },
+    });
+    const res = await upcomingGET(req("/api/shows/44933/upcoming"), ctx("44933"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      tvmazeId: 44933,
+      seasons: [{ seasonNumber: 3, premiereDate: null, episodeCount: null }],
+      nextEpisode: { season: 3, episode: 1, airdate: "2027-03-14" },
+    });
+  });
+
+  it("rejects a bad id; unknown show and TVMaze failure are clean couldn't-check responses", async () => {
+    expect((await upcomingGET(req("/api/shows/x/upcoming"), ctx("x"))).status).toBe(400);
+    upstream.fetchShowUpcoming.mockRejectedValueOnce(new UpstreamNotFoundError("nope"));
+    expect((await upcomingGET(req("/api/shows/9/upcoming"), ctx("9"))).status).toBe(404);
+    upstream.fetchShowUpcoming.mockRejectedValueOnce(new Error("timeout"));
+    const res = await upcomingGET(req("/api/shows/5/upcoming"), ctx("5"));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ couldntCheck: true });
   });
 });

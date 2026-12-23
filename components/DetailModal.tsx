@@ -10,6 +10,8 @@ import { Sheet } from "./Sheet";
 import { GenreChip, KindLabel, NextUpPin, StarRating, VerdictBadge } from "./badges";
 import { ghostButtonClass, Notice, primaryButtonClass } from "./form-bits";
 import { TitleFields } from "./TitleFields";
+import { describeUpcoming, type UpcomingItem } from "@/lib/upcoming";
+import { AddSeasonButton } from "./ComingSoon";
 import { EnrichPanel } from "./EnrichPanel";
 import { QuickStatusButtons } from "./QuickStatus";
 import { SeasonsSection } from "./SeasonsSection";
@@ -21,6 +23,9 @@ interface DetailModalProps {
   /** Present only when signed in; without it the view is read-only (demo). */
   actions?: LibraryActions;
   pendingSeasonIds?: ReadonlySet<string>;
+  /** Something coming for this show (signed in, TVMaze shows only). */
+  upcoming?: UpcomingItem | null;
+  today?: string;
   onClose: () => void;
 }
 
@@ -31,7 +36,7 @@ type Mode = "view" | "edit" | "confirm-delete";
  * centered modal on desktop; closes on Escape or backdrop tap).
  * Signed in, it can edit the title, adjust season progress and delete.
  */
-export function DetailModal({ title, seasons, actions, pendingSeasonIds, onClose }: DetailModalProps) {
+export function DetailModal({ title, seasons, actions, pendingSeasonIds, upcoming = null, today = "", onClose }: DetailModalProps) {
   const headingId = `detail-${title.id}`;
   const watchedOn = formatDate(title.dateWatched);
   const [mode, setMode] = useState<Mode>("view");
@@ -218,6 +223,17 @@ export function DetailModal({ title, seasons, actions, pendingSeasonIds, onClose
                 <EnrichPanel title={title} actions={actions} onDone={setInfo} />
               )}
 
+              {actions && upcoming && mode === "view" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-lavender/10 p-3 ring-1 ring-inset ring-lavender/25" data-testid="upcoming-note">
+                  <p className="text-sm font-medium text-lavender">{describeUpcoming(upcoming, today)}</p>
+                  <AddSeasonButton
+                    item={upcoming}
+                    titleId={title.id}
+                    actions={actions}
+                    onResult={(m) => (m.tone === "error" ? setError(m.text) : setInfo(m.text))}
+                  />
+                </div>
+              )}
               {info && mode === "view" && <Notice tone="info">{info}</Notice>}
               {error && mode === "view" && <Notice>{error}</Notice>}
             </>
