@@ -38,6 +38,10 @@ export interface TitleRow {
   next_up: boolean;
   created_at: string;
   updated_at?: string;
+  /** Language columns — exist only after docs/proposed-migration-language.sql has been run. */
+  original_title?: string | null;
+  original_language?: string | null;
+  origin_countries?: string[] | null;
 }
 
 export interface SeasonRow {
@@ -53,6 +57,15 @@ export interface SeasonRow {
 
 /** Columns the app sets on insert (id may be supplied; created_at/updated_at are DB defaults). */
 export type TitleInsertRow = Omit<TitleRow, "id" | "created_at" | "updated_at"> & { id?: string };
+
+/** Language columns for a write: present only when the title carries them (they are only set when storing is enabled). */
+export function languageToRow(t: { originalTitle?: string | null; originalLanguage?: string | null; originCountries?: string[] }) {
+  const row: { original_title?: string | null; original_language?: string | null; origin_countries?: string[] } = {};
+  if (t.originalTitle !== undefined) row.original_title = t.originalTitle;
+  if (t.originalLanguage !== undefined) row.original_language = t.originalLanguage;
+  if (t.originCountries !== undefined) row.origin_countries = t.originCountries;
+  return row;
+}
 export type SeasonInsertRow = Omit<SeasonRow, "id"> & { id?: string };
 
 // ---------------------------------------------------------------------------
@@ -60,7 +73,12 @@ export type SeasonInsertRow = Omit<SeasonRow, "id"> & { id?: string };
 // ---------------------------------------------------------------------------
 
 export function rowToTitle(row: TitleRow): Title {
+  const language: Partial<Title> = {};
+  if (row.original_title != null) language.originalTitle = row.original_title;
+  if (row.original_language != null) language.originalLanguage = row.original_language;
+  if (Array.isArray(row.origin_countries) && row.origin_countries.length > 0) language.originCountries = row.origin_countries;
   return {
+    ...language,
     id: row.id,
     externalSource: row.external_source,
     externalId: row.external_id,
@@ -120,6 +138,7 @@ export function titleToInsertRow(
     notes: title.notes,
     date_watched: title.dateWatched,
     next_up: title.nextUp,
+    ...languageToRow(title),
   };
   if (title.id) row.id = title.id;
   return row;
@@ -217,6 +236,9 @@ export interface TitleMetadata {
   year: number | null;
   genres: string[];
   summary: string;
+  originalTitle?: string | null;
+  originalLanguage?: string | null;
+  originCountries?: string[];
 }
 
 export function metadataToRow(meta: TitleMetadata) {
@@ -228,6 +250,7 @@ export function metadataToRow(meta: TitleMetadata) {
     year: meta.year,
     genres: meta.genres,
     summary: meta.summary.trim() === "" ? null : meta.summary,
+    ...languageToRow(meta),
   };
 }
 

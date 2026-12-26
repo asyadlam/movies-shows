@@ -2,6 +2,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { GenreFilter } from "@/components/GenreFilter";
+import { LanguageFilter } from "@/components/LanguageFilter";
+import { TitleCard } from "@/components/TitleCard";
+import { Library } from "@/components/Library";
+import { StatsStrip } from "@/components/StatsStrip";
+import { computeStats } from "@/lib/library";
 import { LibraryMenu } from "@/components/LibraryMenu";
 import { SeasonsSection } from "@/components/SeasonsSection";
 import type { LibraryActions } from "@/components/useLibrary";
@@ -46,7 +51,7 @@ describe("LibraryMenu", () => {
       ["Export JSON", fns.onExportJson],
       ["Export CSV", fns.onExportCsv],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: /^Library/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^My Data/ }));
       fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: label }));
       expect(fn).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole("menu")).toBeNull();
@@ -55,7 +60,7 @@ describe("LibraryMenu", () => {
 
   it("closes on Escape (focus back on the button) and on an outside click", () => {
     setup();
-    const button = screen.getByRole("button", { name: /^Library/ });
+    const button = screen.getByRole("button", { name: /^My Data/ });
     fireEvent.click(button);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
@@ -67,7 +72,7 @@ describe("LibraryMenu", () => {
 
   it("exports are disabled for an empty library; import still works", () => {
     const fns = setup(false);
-    fireEvent.click(screen.getByRole("button", { name: /^Library/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^My Data/ }));
     expect((screen.getByRole("menuitem", { name: "Export JSON" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("menuitem", { name: "Import JSON…" }));
     expect(fns.onImport).toHaveBeenCalled();
@@ -164,5 +169,94 @@ describe("SeasonsSection (simplified)", () => {
     expect(screen.queryByRole("button", { name: /Mark season/ })).toBeNull();
     expect(screen.queryByTestId("season-options")).toBeNull();
     expect(screen.queryByTestId("position-panel")).toBeNull();
+  });
+});
+
+describe("LanguageFilter and card tags", () => {
+  const counts = [
+    { key: "en" as const, label: "English", count: 4 },
+    { key: "ko" as const, label: "Korean", count: 2 },
+    { key: "k-drama" as const, label: "K-drama (Korean TV)", count: 1 },
+  ];
+
+  it("lists All languages plus the languages present with counts, and K-drama under its own label", () => {
+    const onChange = vi.fn();
+    render(<LanguageFilter counts={counts} value={null} onChange={onChange} />);
+    const select = screen.getByLabelText("Filter by language") as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text)).toEqual(["All languages", "English (4)", "Korean (2)", "K-drama (Korean TV) (1)"]);
+    fireEvent.change(select, { target: { value: "k-drama" } });
+    expect(onChange).toHaveBeenCalledWith("k-drama");
+  });
+
+  it("× clears the language filter", () => {
+    const onChange = vi.fn();
+    render(<LanguageFilter counts={counts} value="ko" onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear language filter" }));
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  const card = (over: Partial<Title>) =>
+    ({ id: "t", title: "Parasite", kind: "movie", year: 2019, status: "watched", verdict: null, rating: null, genres: [], nextUp: false, posterUrl: null, externalSource: "tmdb", externalId: "1", ...over }) as Title;
+
+  it("a card shows a quiet language tag and the original title when it differs", () => {
+    render(<TitleCard title={card({ originalLanguage: "ko", originalTitle: "기생충" })} seasons={[]} onOpen={() => {}} />);
+    expect(screen.getByTestId("language-tag").textContent).toBe("KO");
+    expect(screen.getByTestId("original-title").textContent).toBe("기생충");
+  });
+
+  it("an English title has no tag and no original-title line", () => {
+    render(<TitleCard title={card({ title: "Inception", originalLanguage: "en", originalTitle: null })} seasons={[]} onOpen={() => {}} />);
+    expect(screen.queryByTestId("language-tag")).toBeNull();
+    expect(screen.queryByTestId("original-title")).toBeNull();
+  });
+});
+
+describe("Favorites tab", () => {
+  const mk = (id: string, kind: "movie" | "tv", verdict: Title["verdict"], title = id) =>
+    ({ id, title, kind, year: 2000, status: "watched", verdict, rating: null, genres: [], nextUp: false, posterUrl: null, externalSource: "manual", externalId: null, createdAt: "2026-01-01", notes: null, dateWatched: null, summary: "", posterSource: null }) as unknown as Title;
+
+  it("tab row is All / Movies / TV Shows / Want to Watch / Favorites", () => {
+    render(<Library titles={[mk("a", "movie", null)]} seasons={[]} />);
+    const tabs = screen.getAllByRole("tab").map((t) => (t.textContent ?? "").replace(/\d+$/, ""));
+    expect(tabs).toEqual(["All", "Movies", "TV Shows", "Want to Watch", "Favorites"]);
+  });
+
+  it("lists favorite movies and shows together, with the right count", () => {
+    const titles = [mk("fm", "movie", "favorite", "Fav Movie"), mk("fs", "tv", "favorite", "Fav Show"), mk("ok", "movie", "liked", "Plain Movie")];
+    render(<Library titles={titles} seasons={[]} />);
+    const tab = screen.getByRole("tab", { name: /Favorites/ });
+    expect(tab.textContent).toBe("Favorites2");
+    fireEvent.click(tab);
+    expect(screen.getAllByText("Fav Movie").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Fav Show").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Plain Movie")).toHaveLength(0);
+  });
+
+  it("shows a calm empty state when nothing is a favorite", () => {
+    render(<Library titles={[mk("a", "movie", "liked")]} seasons={[]} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Favorites/ }));
+    expect(screen.getByTestId("empty-results").textContent).toBe("No favorites yet. Mark a title as Favorite and it will live here.");
+    expect(screen.queryByRole("button", { name: /clear search/i })).toBeNull();
+  });
+});
+
+describe("Stats strip", () => {
+  it("no longer shows Watched this year or Seasons completed, keeps the rest", () => {
+    const stats = computeStats([], [], 2026);
+    render(<StatsStrip stats={stats} />);
+    expect(screen.queryByText("Watched this year")).toBeNull();
+    expect(screen.queryByText("Seasons completed")).toBeNull();
+    for (const l of ["Titles", "Movies watched", "TV shows", "Favorites", "Want to watch", "Average rating"]) {
+      expect(screen.getByText(l)).toBeTruthy();
+    }
+    expect(screen.getAllByRole("term")).toHaveLength(6);
+  });
+});
+
+describe("My Data menu", () => {
+  it("the button is labelled My Data, not Library", () => {
+    render(<LibraryMenu onImport={() => {}} onExportJson={() => {}} onExportCsv={() => {}} canExport />);
+    expect(screen.getByRole("button", { name: /^My Data/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Library/ })).toBeNull();
   });
 });

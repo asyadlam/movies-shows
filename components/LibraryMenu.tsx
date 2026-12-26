@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ghostButtonClass } from "./form-bits";
 
 /**
- * The single "Library" button (signed in): Import JSON…, Export JSON, Export CSV.
+ * The single "My Data" button (signed in): Import JSON…, Export JSON, Export CSV.
  * Closes on outside click, Escape and after choosing; arrow keys move between items.
  */
 export function LibraryMenu({
@@ -86,7 +86,7 @@ export function LibraryMenu({
         onClick={() => setOpen((v) => !v)}
         className={`${ghostButtonClass} gap-1.5`}
       >
-        Library
+        My Data
         <span aria-hidden="true" className="text-[10px]">
           ▾
         </span>
@@ -96,7 +96,7 @@ export function LibraryMenu({
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label="Library"
+          aria-label="My Data"
           className={`absolute right-0 z-30 mt-2 flex min-w-44 flex-col rounded-2xl bg-surface-2 p-1.5 shadow-xl shadow-black/40 ring-1 ring-white/10`}
         >
           {items.map((it) => (

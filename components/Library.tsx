@@ -15,7 +15,9 @@ import {
 import { badgeFor, type UpcomingItem } from "@/lib/upcoming";
 import { ComingSoon } from "./ComingSoon";
 import type { UpcomingState } from "./useUpcoming";
+import { languageCounts, resolveLanguage, type LanguageKey } from "@/lib/language";
 import { GenreFilter } from "./GenreFilter";
+import { LanguageFilter } from "./LanguageFilter";
 import { TitleCard } from "./TitleCard";
 import { DetailModal } from "./DetailModal";
 import { ghostButtonClass, Notice, primaryButtonClass } from "./form-bits";
@@ -58,6 +60,7 @@ export function Library({
 }: LibraryProps) {
   const [tab, setTab] = useState<LibraryTab>("all");
   const [genre, setGenre] = useState<string | null>(null);
+  const [language, setLanguage] = useState<LanguageKey | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("recent");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -68,9 +71,12 @@ export function Library({
   // was edited or deleted, or the tab has none) falls back to "All genres".
   const genres = useMemo(() => genreCounts(filterByTab(titles, tab)), [titles, tab]);
   const activeGenre = resolveGenre(genre, genres);
+  // Languages (with counts) among the titles in the current tab; empty (so no dropdown) until some title has a language.
+  const languages = useMemo(() => languageCounts(filterByTab(titles, tab)), [titles, tab]);
+  const activeLanguage = resolveLanguage(language, languages);
   const visible = useMemo(
-    () => applyLibraryQuery(titles, { tab, genre: activeGenre, query, sort }),
-    [titles, tab, activeGenre, query, sort],
+    () => applyLibraryQuery(titles, { tab, genre: activeGenre, language: activeLanguage, query, sort }),
+    [titles, tab, activeGenre, activeLanguage, query, sort],
   );
 
   const quickStatus = useCallback(
@@ -211,6 +217,7 @@ export function Library({
           </select>
         </label>
         <GenreFilter counts={genres} value={activeGenre} onChange={setGenre} />
+        {languages.length > 0 && <LanguageFilter counts={languages} value={activeLanguage} onChange={setLanguage} />}
       </div>
 
       {quickNote && (
@@ -246,17 +253,24 @@ export function Library({
         </ul>
       ) : (
         <div className="rounded-3xl bg-surface p-10 text-center">
-          <p className="text-ink">Nothing matches those filters.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
-              setGenre(null);
-            }}
-            className="mt-3 text-sm font-medium text-lavender hover:underline"
-          >
-            Clear search and genre
-          </button>
+          <p className="text-ink" data-testid="empty-results">
+            {tab === "favorites" && tabCounts.favorites === 0
+              ? "No favorites yet. Mark a title as Favorite and it will live here."
+              : "Nothing matches those filters."}
+          </p>
+          {!(tab === "favorites" && tabCounts.favorites === 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setGenre(null);
+                setLanguage(null);
+              }}
+              className="mt-3 text-sm font-medium text-lavender hover:underline"
+            >
+              Clear search and filters
+            </button>
+          )}
         </div>
       )}
 

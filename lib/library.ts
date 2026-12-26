@@ -2,6 +2,7 @@
  * Pure helpers for the library view: stats, filtering, searching, sorting.
  * No React, no I/O — easy to unit test and reuse once real data arrives.
  */
+import { filterByLanguage, type LanguageKey } from "./language";
 import type { LibraryTab, Season, SortKey, Title, Verdict, WatchStatus } from "./types";
 
 export interface LibraryStats {
@@ -59,6 +60,8 @@ export function filterByTab(titles: Title[], tab: LibraryTab): Title[] {
       return titles.filter((t) => t.kind === "tv");
     case "want":
       return titles.filter((t) => t.status === "want-to-watch");
+    case "favorites":
+      return titles.filter((t) => t.verdict === "favorite");
     default:
       return titles;
   }
@@ -139,10 +142,15 @@ export interface LibraryQuery {
   genre: string | null;
   query: string;
   sort: SortKey;
+  /** Optional language / K-drama filter. */
+  language?: LanguageKey | null;
 }
 
 export function applyLibraryQuery(titles: Title[], q: LibraryQuery): Title[] {
-  const filtered = searchTitles(filterByGenre(filterByTab(titles, q.tab), q.genre), q.query);
+  const filtered = searchTitles(
+    filterByLanguage(filterByGenre(filterByTab(titles, q.tab), q.genre), q.language ?? null),
+    q.query,
+  );
   const sorted = sortTitles(filtered, q.sort);
   return q.tab === "want" ? floatNextUp(sorted) : sorted;
 }
@@ -193,6 +201,7 @@ export const TAB_LABELS: Record<LibraryTab, string> = {
   movies: "Movies",
   tv: "TV Shows",
   want: "Want to Watch",
+  favorites: "Favorites",
 };
 
 export const SORT_LABELS: Record<SortKey, string> = {

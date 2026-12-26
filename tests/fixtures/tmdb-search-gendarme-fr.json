@@ -1,0 +1,25 @@
+{
+ "page": 1,
+ "results": [
+  {
+   "adult": false,
+   "backdrop_path": null,
+   "genre_ids": [
+    35
+   ],
+   "id": 900200001,
+   "original_language": "fr",
+   "original_title": "Le Gendarme de Saint-Tropez",
+   "overview": "Fixture overview.",
+   "popularity": 14,
+   "poster_path": "/fixture-900200001.jpg",
+   "release_date": "1964-09-09",
+   "title": "Le Gendarme de Saint-Tropez",
+   "video": false,
+   "vote_average": 7,
+   "vote_count": 100
+  }
+ ],
+ "total_pages": 1,
+ "total_results": 1
+}

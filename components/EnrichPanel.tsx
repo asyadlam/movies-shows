@@ -25,10 +25,13 @@ export function EnrichPanel({
   title,
   actions,
   onDone,
+  languageOnly = false,
 }: {
   title: Title;
   actions: LibraryActions;
   onDone: (message: string) => void;
+  /** A title that already has details: only its own entry is offered, to fill in the language info. */
+  languageOnly?: boolean;
 }) {
   const [view, setView] = useState<View>({ kind: "idle" });
   const [applying, setApplying] = useState(false);
@@ -45,7 +48,10 @@ export function EnrichPanel({
       setView({ kind: "message", tone: "error", text: outcome.error });
       return;
     }
-    const { candidates, autoIndex } = candidatesForTitle(title, outcome.body.results);
+    const found = candidatesForTitle(title, outcome.body.results);
+    const own = languageOnly ? found.candidates.filter((c) => c.externalSource === title.externalSource && c.externalId === title.externalId) : null;
+    const candidates = own ?? found.candidates;
+    const autoIndex = own ? (own.length > 0 ? 0 : null) : found.autoIndex;
     if (candidates.length === 0) {
       setView({
         kind: "message",
@@ -75,8 +81,12 @@ export function EnrichPanel({
     <div className="flex flex-col gap-2 rounded-2xl bg-plum/60 p-3.5" data-testid="enrich-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-ink">No poster or details yet</p>
-          <p className="text-xs text-mauve">Match this title on TMDB / TVMaze. Your status, notes and progress stay as they are.</p>
+          <p className="text-sm font-semibold text-ink">{languageOnly ? "No language info yet" : "No poster or details yet"}</p>
+          <p className="text-xs text-mauve">
+            {languageOnly
+              ? "Look this title up again to add its original title and language. Nothing else changes."
+              : "Match this title on TMDB / TVMaze. Your status, notes and progress stay as they are."}
+          </p>
         </div>
         <button
           type="button"
@@ -84,7 +94,7 @@ export function EnrichPanel({
           disabled={view.kind === "searching" || applying}
           className={ghostButtonClass}
         >
-          {view.kind === "searching" ? "Searching…" : "Find poster and details"}
+          {view.kind === "searching" ? "Searching…" : languageOnly ? "Add language info" : "Find poster and details"}
         </button>
       </div>
 

@@ -1,4 +1,5 @@
 import type { Season, Title } from "@/lib/types";
+import { distinctOriginalTitle, languageName, languageTag } from "@/lib/language";
 import { cardProgressLine, seasonDots } from "@/lib/season-view";
 import { Poster } from "./Poster";
 import type { WatchStatus } from "@/lib/types";
@@ -49,8 +50,22 @@ export function TitleCard({ title, seasons, onOpen, onQuickStatus, quickBusy = f
         <div className="flex items-center gap-2">
           <KindLabel kind={title.kind} />
           {title.year != null && <span className="text-xs text-mauve">· {title.year}</span>}
+          {languageTag(title.originalLanguage) && (
+            <span
+              data-testid="language-tag"
+              title={languageName(title.originalLanguage) ?? undefined}
+              className="rounded px-1.5 text-[10px] font-semibold tracking-wide text-mauve ring-1 ring-inset ring-mauve/40"
+            >
+              {languageTag(title.originalLanguage)}
+            </span>
+          )}
         </div>
         <h3 className="text-sm font-semibold leading-snug text-ink sm:text-base">{title.title}</h3>
+        {distinctOriginalTitle(title) && (
+          <p className="-mt-1 text-xs text-mauve/80" data-testid="original-title">
+            {distinctOriginalTitle(title)}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusLabel status={title.status} />
           <StarRating rating={title.rating} />

@@ -36,6 +36,9 @@ export const demoTitles: Title[] = [
     dateWatched: "2026-01-11",
     nextUp: false,
     createdAt: "2026-01-11T20:00:00Z",
+    originalTitle: "千と千尋の神隠し",
+    originalLanguage: "ja",
+    originCountries: ["JP"],
   },
   {
     id: "demo-amelie",
@@ -56,6 +59,9 @@ export const demoTitles: Title[] = [
     dateWatched: "2026-02-08",
     nextUp: false,
     createdAt: "2026-02-08T21:30:00Z",
+    originalTitle: "Le Fabuleux Destin d'Amélie Poulain",
+    originalLanguage: "fr",
+    originCountries: ["FR"],
   },
   {
     id: "demo-inception",
@@ -178,6 +184,8 @@ export const demoTitles: Title[] = [
     dateWatched: "2026-05-24",
     nextUp: false,
     createdAt: "2026-04-30T21:00:00Z",
+    originalLanguage: "de",
+    originCountries: ["DE"],
   },
   {
     id: "demo-severance",

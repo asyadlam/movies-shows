@@ -46,6 +46,13 @@ export function buildExportEntries(titles: Title[], seasons: Season[]): ImportEn
     externalSource: t.externalSource,
     externalId: t.externalId,
     seasons: t.kind === "tv" ? seasonsForTitle(seasons, t.id).map(exportSeason) : [],
+    ...(t.originalTitle || t.originalLanguage || t.originCountries?.length
+      ? {
+          originalTitle: t.originalTitle ?? null,
+          originalLanguage: t.originalLanguage ?? null,
+          originCountries: t.originCountries ?? [],
+        }
+      : {}),
   }));
 }
 

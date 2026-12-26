@@ -28,6 +28,7 @@ import {
 import { describeRefresh, planSeasonRefresh } from "@/lib/seasons";
 import { POSTER_SOURCE_LABELS } from "@/lib/add-title";
 import { seasonsForMatch } from "@/lib/enrich";
+import { storableLanguage } from "@/lib/language";
 import { fetchSeasonDrafts } from "@/lib/enrich-client";
 import type { SearchResult } from "@/lib/search";
 import type { SeasonChange } from "@/lib/position";
@@ -341,20 +342,31 @@ export function useLibrary(
       if (!client) return { ok: false, error: "Please sign in first." };
       const title = titlesRef.current.find((t) => t.id === titleId);
       if (!title) return { ok: false, error: "That title is no longer in your library." };
-      if (title.externalSource !== "manual") return { ok: false, error: "This title already has details." };
+      // A manual title takes the whole match. A title that already has details only accepts its own
+      // entry again (to fill in language info) and keeps everything else as it is.
+      const sameEntry =
+        title.externalSource !== "manual" &&
+        match.externalSource === title.externalSource &&
+        match.externalId === title.externalId;
+      if (title.externalSource !== "manual" && !sameEntry) return { ok: false, error: "This title already has details." };
       if (match.kind !== title.kind) return { ok: false, error: "That result is a different kind of title." };
 
       const hasSeasons = seasonsRef.current.some((s) => s.titleId === titleId);
-      const drafts = title.kind === "tv" && !hasSeasons ? await fetchSeasonDrafts(match.externalId) : [];
+      const drafts = title.kind === "tv" && !hasSeasons && !sameEntry ? await fetchSeasonDrafts(match.externalId) : [];
 
       const result = await updateTitleMetadata(client, titleId, {
         externalSource: match.externalSource,
         externalId: match.externalId,
-        posterUrl: match.posterUrl ?? title.posterUrl,
-        posterSource: (match.posterUrl ?? title.posterUrl) ? POSTER_SOURCE_LABELS[match.externalSource] : null,
+        posterUrl: sameEntry ? title.posterUrl : (match.posterUrl ?? title.posterUrl),
+        posterSource: sameEntry
+          ? title.posterSource
+          : (match.posterUrl ?? title.posterUrl)
+            ? POSTER_SOURCE_LABELS[match.externalSource]
+            : null,
         year: match.year ?? title.year,
         genres: title.genres.length > 0 ? title.genres : match.genres,
         summary: title.summary.trim() ? title.summary : match.summary,
+        ...storableLanguage(match),
       });
       if (!result.ok) {
         if (result.failure.kind === "expired") onExpiredRef.current();
@@ -368,7 +380,7 @@ export function useLibrary(
       }
       setTitles((prev) => prev.map((t) => (t.id === titleId ? result.value : t)));
 
-      if (title.kind !== "tv" || hasSeasons) return { ok: true };
+      if (title.kind !== "tv" || hasSeasons || sameEntry) return { ok: true };
       if (!drafts || drafts.length === 0) {
         return {
           ok: true,

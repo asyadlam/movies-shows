@@ -13,7 +13,6 @@ import {
   KIND_BY_SOURCE,
   MAX_QUERY_LENGTH,
   MIN_QUERY_LENGTH,
-  normalizeForMatch,
   resultKey,
   type SearchResult,
   type SearchSource,
@@ -21,6 +20,7 @@ import {
   type SeasonDraft,
   type SourceStatus,
 } from "./search";
+import { storableLanguage, titleKey } from "./language";
 import type { Title, TitleKind, WatchStatus } from "./types";
 
 export const MAX_CANDIDATES = 4;
@@ -37,8 +37,14 @@ export type MatchDecision =
 
 type Matchable = Pick<ImportEntry, "title" | "kind" | "year" | "externalSource" | "externalId">;
 
+/** Same title ignoring case, accents and punctuation ("Saint-Tropez" = "Saint Tropez"); Hangul etc. compared as-is. */
 export function isExactTitle(a: string, b: string): boolean {
-  return normalizeForMatch(a) === normalizeForMatch(b);
+  return titleKey(a) === titleKey(b);
+}
+
+/** The entry's title matches the result's display title or its original-language title. */
+export function matchesResultTitle(entryTitle: string, result: Pick<SearchResult, "title" | "originalTitle">): boolean {
+  return isExactTitle(entryTitle, result.title) || (!!result.originalTitle && isExactTitle(entryTitle, result.originalTitle));
 }
 
 /**
@@ -50,7 +56,7 @@ export function classifyMatch(entry: Matchable, results: SearchResult[]): MatchD
   if (results.length === 0) return { type: "none" };
   const [top] = results;
   const yearOk = entry.year == null || top.year === entry.year;
-  if (isExactTitle(top.title, entry.title) && top.kind === entry.kind && yearOk) {
+  if (matchesResultTitle(entry.title, top) && top.kind === entry.kind && yearOk) {
     return { type: "auto", result: top };
   }
   return { type: "review", candidates: results.slice(0, MAX_CANDIDATES) };
@@ -117,6 +123,7 @@ export function applyMatch(entry: ImportEntry, result: SearchResult, seasons: Im
     year: result.year ?? entry.year,
     genres: entry.genres.length > 0 ? entry.genres : [...result.genres],
     summary: result.summary,
+    ...storableLanguage(result),
     seasons: result.kind === "tv" ? (entry.seasons.length > 0 ? entry.seasons : seasons) : [],
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import type { SearchResult } from "@/lib/search";
+import { originalLine } from "@/lib/language";
 import { SOURCE_LABELS } from "@/lib/search";
 import { KindPill } from "./badges";
 import { Poster } from "./Poster";
@@ -48,6 +49,7 @@ export function CandidateRow({
           )}
         </div>
         <span className="truncate text-sm font-semibold text-ink">{result.title}</span>
+        {originalLine(result) && <span className="truncate text-[11px] text-mauve/80">{originalLine(result)}</span>}
         <span className="text-[11px] text-mauve/70">via {SOURCE_LABELS[result.externalSource]}</span>
       </div>
       {actionLabel ? (

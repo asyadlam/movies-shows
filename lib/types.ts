@@ -44,6 +44,12 @@ export interface Title {
   nextUp: boolean;
   /** ISO timestamp the title was added to the library. */
   createdAt: string;
+  /** Original-language title, when the source gave one (stored only once the language columns exist). */
+  originalTitle?: string | null;
+  /** Original language, ISO 639-1 code ("ko"). */
+  originalLanguage?: string | null;
+  /** Origin countries, ISO 3166-1 alpha-2 ("KR"). */
+  originCountries?: string[];
 }
 
 export interface Season {
@@ -58,6 +64,6 @@ export interface Season {
   note: string | null;
 }
 
-export type LibraryTab = "all" | "movies" | "tv" | "want";
+export type LibraryTab = "all" | "movies" | "tv" | "want" | "favorites";
 
 export type SortKey = "recent" | "title" | "rating" | "year";

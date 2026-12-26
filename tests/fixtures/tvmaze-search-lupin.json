@@ -1,0 +1,24 @@
+[
+ {
+  "score": 0.9,
+  "show": {
+   "id": 900300002,
+   "name": "Lupin",
+   "language": "French",
+   "premiered": "2021-01-08",
+   "genres": [
+    "Drama",
+    "Crime"
+   ],
+   "weight": 90,
+   "summary": "",
+   "image": null,
+   "network": null,
+   "webChannel": {
+    "id": 2,
+    "name": "Netflix",
+    "country": null
+   }
+  }
+ }
+]

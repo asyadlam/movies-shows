@@ -10,6 +10,7 @@ import { Sheet } from "./Sheet";
 import { GenreChip, KindLabel, NextUpPin, StarRating, VerdictBadge } from "./badges";
 import { ghostButtonClass, Notice, primaryButtonClass } from "./form-bits";
 import { TitleFields } from "./TitleFields";
+import { languageColumnsEnabled, originalLine } from "@/lib/language";
 import { describeUpcoming, type UpcomingItem } from "@/lib/upcoming";
 import { AddSeasonButton } from "./ComingSoon";
 import { EnrichPanel } from "./EnrichPanel";
@@ -104,6 +105,11 @@ export function DetailModal({ title, seasons, actions, pendingSeasonIds, upcomin
             <h2 id={headingId} className="mt-1 pr-10 text-2xl font-semibold text-ink sm:text-3xl">
               {title.title}
             </h2>
+            {originalLine(title) && (
+              <p className="mt-0.5 text-sm text-mauve/80" data-testid="original-line">
+                {originalLine(title)}
+              </p>
+            )}
           </div>
 
           {mode === "edit" ? (
@@ -219,8 +225,8 @@ export function DetailModal({ title, seasons, actions, pendingSeasonIds, upcomin
                 </div>
               )}
 
-              {actions && mode === "view" && title.externalSource === "manual" && (
-                <EnrichPanel title={title} actions={actions} onDone={setInfo} />
+              {actions && mode === "view" && (title.externalSource === "manual" || (languageColumnsEnabled() && !title.originalLanguage)) && (
+                <EnrichPanel title={title} actions={actions} onDone={setInfo} languageOnly={title.externalSource !== "manual"} />
               )}
 
               {actions && upcoming && mode === "view" && (

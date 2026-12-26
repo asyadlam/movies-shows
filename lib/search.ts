@@ -13,6 +13,7 @@
  * The network calls live in lib/upstream.ts; everything in this file is
  * unit-tested against recorded fixtures in tests/.
  */
+import { cleanCountries, cleanLanguageCode, languageFromTvmaze, titleKey } from "./language";
 import type { TitleKind } from "./types";
 
 export type SearchSource = "tmdb" | "tvmaze";
@@ -33,6 +34,12 @@ export interface SearchResult {
    * whose titles match the query exactly; `null` when the source gave no signal.
    */
   prominence?: number | null;
+  /** Title in the original language, only when it differs from `title`. */
+  originalTitle?: string | null;
+  /** ISO 639-1 code of the original language ("ko"), when the source says. */
+  originalLanguage?: string | null;
+  /** ISO 3166-1 alpha-2 origin countries ("KR"), when the source says (TMDB movie search does not). */
+  originCountries?: string[];
 }
 
 export const MAX_RESULTS = 12;
@@ -75,6 +82,7 @@ export interface TmdbMovie {
   id?: number;
   title?: string | null;
   original_title?: string | null;
+  original_language?: string | null;
   release_date?: string | null;
   overview?: string | null;
   poster_path?: string | null;
@@ -104,6 +112,10 @@ export interface TVMazeShow {
   image?: { medium?: string | null; original?: string | null } | null;
   /** TVMaze's own 0–100 prominence rating (~100 for the biggest shows, <40 for obscure ones). */
   weight?: number | null;
+  /** Language name, e.g. "Korean". */
+  language?: string | null;
+  network?: { country?: { code?: string | null } | null } | null;
+  webChannel?: { country?: { code?: string | null } | null } | null;
 }
 
 export interface TVMazeSearchHit {
@@ -302,10 +314,17 @@ export function tvmazeProminence(weight: number | null | undefined): number | nu
   return clampProminence(weight);
 }
 
-export function mapTmdbMovie(item: TmdbMovie, genreNames: GenreNames): SearchResult | null {
-  const title = item.title?.trim();
+/**
+ * `displayTitle` overrides TMDB's `title` — used when a result was found in another language
+ * (TMDB then localizes `title`, and we keep the English one).
+ */
+export function mapTmdbMovie(item: TmdbMovie, genreNames: GenreNames, displayTitle?: string): SearchResult | null {
+  const title = (displayTitle ?? item.title)?.trim();
   if (!title || typeof item.id !== "number") return null;
+  const original = item.original_title?.trim();
   return {
+    originalTitle: original && titleKey(original) !== titleKey(title) ? original : null,
+    originalLanguage: cleanLanguageCode(item.original_language),
     externalSource: "tmdb",
     externalId: String(item.id),
     title,
@@ -327,6 +346,9 @@ export function mapTVMazeShow(hit: TVMazeSearchHit): SearchResult | null {
     externalId: String(show.id),
     title,
     kind: KIND_BY_SOURCE.tvmaze, // TV movies and adaptations on TVMaze stay "tv"
+    originalTitle: null, // TVMaze's search gives only one name; alternate names (akas) need a request per show
+    originalLanguage: languageFromTvmaze(show.language),
+    originCountries: cleanCountries([show.network?.country?.code, show.webChannel?.country?.code]),
     year: yearFromDate(show.premiered),
     posterUrl: show.image?.original || show.image?.medium || null,
     genres: uniqueGenres((show.genres ?? []).map((g) => (g ? (TVMAZE_GENRE_TO_PRESET[g] ?? g) : g))),
@@ -424,6 +446,14 @@ export function matchTier(title: string, query: string): 0 | 1 | 2 {
   return 2;
 }
 
+/** Best match tier of a result's display title and its original title. */
+export function resultTier(r: Pick<SearchResult, "title" | "originalTitle">, query: string): 0 | 1 | 2 {
+  const display = matchTier(r.title, query);
+  if (!r.originalTitle) return display;
+  const original = matchTier(r.originalTitle, query);
+  return (original < display ? original : display) as 0 | 1 | 2;
+}
+
 /**
  * Stable sort by match tier. Within the exact-title tier, results are ordered
  * by prominence (highest first), so a famous show outranks an obscure movie of
@@ -436,7 +466,7 @@ export function matchTier(title: string, query: string): 0 | 1 | 2 {
  * Ties and every other tier also keep the incoming order.
  */
 export function rankResults(results: SearchResult[], query: string): SearchResult[] {
-  const ranked = results.map((r, i) => ({ r, i, tier: matchTier(r.title, query) }));
+  const ranked = results.map((r, i) => ({ r, i, tier: resultTier(r, query) }));
   const exact = ranked.filter((x) => x.tier === 0);
   const byProminence =
     exact.length > 1 && exact.every((x) => typeof x.r.prominence === "number");

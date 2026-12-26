@@ -7,6 +7,7 @@
  */
 import type { ExternalSource, Season, Title, TitleKind, Verdict, WatchStatus } from "./types";
 import { KIND_BY_SOURCE, resultKey, type SearchResult } from "./search";
+import { storableLanguage, type LanguageFields } from "./language";
 
 export const PRESET_GENRES = [
   "Comedy",
@@ -28,7 +29,7 @@ export const POSTER_SOURCE_LABELS: Record<ExternalSource, string | null> = {
 };
 
 /** Everything the add form collects. */
-export interface TitleDraft {
+export interface TitleDraft extends LanguageFields {
   externalSource: ExternalSource;
   externalId: string | null;
   title: string;
@@ -55,6 +56,7 @@ export function draftFromResult(result: SearchResult): TitleDraft {
     posterUrl: result.posterUrl,
     summary: result.summary,
     genres: [...result.genres],
+    ...storableLanguage(result),
     status: "want-to-watch",
     verdict: null,
     rating: null,
@@ -142,6 +144,13 @@ export function buildLibraryEntry(
     dateWatched: draft.status === "want-to-watch" ? null : draft.dateWatched || null,
     nextUp: draft.status === "want-to-watch" ? draft.nextUp : false,
     createdAt,
+    ...(draft.originalLanguage !== undefined || draft.originalTitle !== undefined || draft.originCountries !== undefined
+      ? {
+          originalTitle: draft.originalTitle ?? null,
+          originalLanguage: draft.originalLanguage ?? null,
+          originCountries: draft.originCountries ?? [],
+        }
+      : {}),
   };
   const seasons: Season[] =
     kind === "tv"

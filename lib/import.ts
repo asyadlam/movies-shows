@@ -14,6 +14,7 @@ import type { ExternalSource, Title, TitleKind, Verdict, WatchStatus } from "./t
 import { buildLibraryEntry, parseYear, type TitleDraft } from "./add-title";
 import type { NewEntry } from "./library-api";
 import { KIND_BY_SOURCE, resultKey } from "./search";
+import { cleanCountries, cleanLanguageCode, storableLanguage } from "./language";
 
 export const MAX_IMPORT_ENTRIES = 500;
 export const MAX_IMPORT_BYTES = 2_000_000;
@@ -52,6 +53,10 @@ export interface ImportEntry {
   seasons: ImportSeason[];
   /** Not part of the import file format: filled in only by poster/detail matching. */
   summary?: string;
+  /** Optional in the file (and in exports once the language columns exist): original title / language / countries. */
+  originalTitle?: string | null;
+  originalLanguage?: string | null;
+  originCountries?: string[];
 }
 
 export type EntryValidation = { ok: true; entry: ImportEntry } | { ok: false; reason: string };
@@ -197,6 +202,11 @@ export function validateImportEntry(raw: unknown): EntryValidation {
     externalId = idValue.trim();
   }
 
+  // Optional language fields (written by exports once the language columns exist). Bad values are dropped, not fatal.
+  const originalTitle = typeof raw.originalTitle === "string" && raw.originalTitle.trim() ? raw.originalTitle.trim().slice(0, 300) : null;
+  const originalLanguage = typeof raw.originalLanguage === "string" ? cleanLanguageCode(raw.originalLanguage) : null;
+  const originCountries = Array.isArray(raw.originCountries) ? cleanCountries(raw.originCountries as string[]) : [];
+
   const seasons: ImportSeason[] = [];
   if (!missing(raw.seasons)) {
     if (!Array.isArray(raw.seasons)) return { ok: false, reason: "seasons must be a list" };
@@ -232,6 +242,9 @@ export function validateImportEntry(raw: unknown): EntryValidation {
       externalSource,
       externalId,
       seasons,
+      ...(originalTitle || originalLanguage || originCountries.length > 0
+        ? { originalTitle, originalLanguage, originCountries }
+        : {}),
     },
   };
 }
@@ -328,6 +341,7 @@ export function importEntryToNew(entry: ImportEntry): NewEntry {
     dateWatched: entry.dateWatched,
     notes: entry.notes ?? "",
     nextUp: entry.nextUp,
+    ...storableLanguage(entry),
   };
   const built = buildLibraryEntry(draft, entry.seasons, { id: "import", createdAt: "" });
   const { id: _id, createdAt: _createdAt, ...title } = built.title;

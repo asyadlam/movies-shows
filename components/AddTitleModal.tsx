@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { Title } from "@/lib/types";
+import { originalLine } from "@/lib/language";
 import {
   countByKind,
   filterResultsByKind,
@@ -351,6 +352,11 @@ function ResultRow({
           <span className="text-[11px] text-mauve/70">via {SOURCE_LABELS[result.externalSource]}</span>
         </div>
         <span className="truncate font-semibold text-ink">{result.title}</span>
+        {originalLine(result) && (
+          <span className="truncate text-xs text-mauve/80" data-testid="original-line">
+            {originalLine(result)}
+          </span>
+        )}
         {alsoOtherKind && (
           <span className="text-[11px] text-lavender/90">
             Same title is also a {result.kind === "movie" ? "TV series" : "movie"} — check the label

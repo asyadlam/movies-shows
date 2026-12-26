@@ -12,13 +12,13 @@ import { cacheLife } from "next/cache";
 import {
   buildGenreNames,
   mapSeasons,
-  normalizeTmdb,
   normalizeTVMaze,
   type GenreNames,
   type SearchResult,
   type SeasonDraft,
   type SourceOutcome,
 } from "./search";
+import { searchTmdbMovies } from "./tmdb-search";
 import { mapUpcoming, type UpcomingInfo } from "./upcoming";
 import { authorizeTmdbRequest, resolveTmdbAuth } from "./tmdb-auth";
 
@@ -75,9 +75,7 @@ export function isTmdbConfigured(): boolean {
   return resolveTmdbAuth() !== null;
 }
 
-export function tmdbSearchPath(query: string): string {
-  return `/search/movie?query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=1`;
-}
+export { tmdbSearchPath } from "./tmdb-search";
 
 export function tvmazeSearchUrl(query: string): string {
   return `${TVMAZE}/search/shows?q=${encodeURIComponent(query)}`;
@@ -93,12 +91,10 @@ export async function getTmdbGenreNames(): Promise<GenreNames> {
   }
 }
 
+/** Movie search; see searchTmdbMovies for the original-title retries. */
 export async function searchTmdb(query: string): Promise<SearchResult[]> {
-  const [body, genres] = await Promise.all([
-    cachedTmdbJson(tmdbSearchPath(query)),
-    getTmdbGenreNames(),
-  ]);
-  return normalizeTmdb(body, genres);
+  const genres = await getTmdbGenreNames();
+  return searchTmdbMovies(query, genres, cachedTmdbJson);
 }
 
 export async function searchTVMaze(query: string): Promise<SearchResult[]> {

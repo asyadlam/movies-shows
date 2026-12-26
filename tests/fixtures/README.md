@@ -29,3 +29,10 @@
 
 The iTunes fixtures were removed with the iTunes adapter (Apple's movie
 search index started returning resultCount 0 in December 2026).
+
+## Language fixtures (Dec 2026, hand-built)
+
+`tmdb-search-gendarme-*`, `tmdb-search-parasite-*`, `tmdb-search-sorpasso-*`, `tmdb-movie-*-en`,
+`tmdb-search-inception-lang` and `tvmaze-search-crash-landing` / `-lupin` are **hand-written** in the shape
+TMDB and TVMaze return (the real calls aren't reachable from the build sandbox). Ids starting with `9002…` /
+`9003…` are made up. They exist to test the original-title retries and language fields, not to record live data.

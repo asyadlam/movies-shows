@@ -1,0 +1,31 @@
+[
+ {
+  "score": 0.9,
+  "show": {
+   "id": 900300001,
+   "name": "Crash Landing on You",
+   "language": "Korean",
+   "premiered": "2019-12-14",
+   "genres": [
+    "Drama",
+    "Romance"
+   ],
+   "weight": 85,
+   "summary": "<p>Fixture summary.</p>",
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/fixture-1.jpg",
+    "original": "https://static.tvmaze.com/uploads/images/original_untouched/fixture-1.jpg"
+   },
+   "network": {
+    "id": 1,
+    "name": "tvN",
+    "country": {
+     "name": "Korea, Republic of",
+     "code": "KR",
+     "timezone": "Asia/Seoul"
+    }
+   },
+   "webChannel": null
+  }
+ }
+]
